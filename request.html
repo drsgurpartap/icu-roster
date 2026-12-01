@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ICU duty request</title>
+<style>
+:root { --bg:#f3f5f4; --surface:#fff; --line:#d9dfdc; --fg:#17211e; --muted:#5d6b66; --accent:#0f6b5c; --accent-fg:#fff; --bad:#b3261e; --ok:#17794a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#0f1614; --surface:#17211e; --line:#2a3a35; --fg:#e6efec; --muted:#94a69f; --accent:#3fb59f; --accent-fg:#07241f; --bad:#ff8d84; --ok:#6fd3a0; } }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; padding:20px 16px 48px; }
+main { max-width:520px; margin:0 auto; background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:20px; display:flex; flex-direction:column; gap:14px; }
+h1 { font-size:21px; margin:0; } p { margin:0; color:var(--muted); }
+label { display:flex; flex-direction:column; gap:4px; font-size:13px; color:var(--muted); }
+input,select,textarea,button { font:inherit; color:var(--fg); }
+input,select,textarea { background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:9px 10px; width:100%; }
+button { background:var(--accent); color:var(--accent-fg); border:0; border-radius:6px; padding:11px 16px; font-weight:600; cursor:pointer; }
+button:disabled { opacity:.6; }
+.msg { border-radius:6px; padding:10px 12px; } .msg.ok { background:color-mix(in srgb,var(--ok) 15%,transparent); color:var(--ok); } .msg.bad { background:color-mix(in srgb,var(--bad) 15%,transparent); color:var(--bad); }
+[hidden] { display:none !important; }
+</style></head><body><main>
+<h1>ICU duty request</h1>
+<p>Tell the roster coordinator which duties you cannot do, when you are on leave, or which duties you want. Your coordinator reviews every request before it goes into the roster.</p>
+<form id="f" style="display:flex;flex-direction:column;gap:14px">
+<label>Your name<select id="who" required><option value="">Loading names…</option></select></label>
+<label>Month<input id="ym" type="month" required></label>
+<label>What is this?<select id="type"><option value="off">I cannot do a shift</option><option value="leave">I am on leave (whole days)</option><option value="must">I want these duties (must do)</option></select></label>
+<label id="shl">Shift<select id="shift"></select></label>
+<label>Dates (day numbers)<input id="days" type="text" placeholder="e.g. 3, 8, 12-14" required></label>
+<label>Note (optional)<textarea id="note" rows="2" maxlength="300"></textarea></label>
+<button id="go" type="submit">Send request</button>
+</form>
+<div id="out" class="msg" hidden></div>
+</main>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getFirestore, doc, getDoc, addDoc, collection, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+const db = getFirestore(initializeApp({
+  apiKey: "AIzaSyAqthih_kUpi4C-D4StF2Q7OCz4BZtDZXs",
+  authDomain: "icu-roster-9bd3c.firebaseapp.com",
+  projectId: "icu-roster-9bd3c",
+  storageBucket: "icu-roster-9bd3c.firebasestorage.app",
+  messagingSenderId: "726504662801",
+  appId: "1:726504662801:web:5a1d7ee73ce2f8b5654eb0"
+}));
+const $ = s => document.querySelector(s);
+const d0 = new Date(), nx = d0.getDate() >= 15 ? new Date(d0.getFullYear(), d0.getMonth() + 1, 1) : d0;
+$('#ym').value = nx.getFullYear() + '-' + String(nx.getMonth() + 1).padStart(2, '0');
+const SHIFTS = { off: [['both', 'Day and night'], ['D', 'Day 9am to 5pm'], ['N', 'Night 5pm to 9am']], must: [['N', 'Night 5pm to 9am'], ['D', 'Day 9am to 5pm'], ['DN', '24 hours, 9am to 9am']] };
+function shifts() { const t = $('#type').value; $('#shl').hidden = t === 'leave'; $('#shift').innerHTML = (SHIFTS[t] || []).map(s => '<option value="' + s[0] + '">' + s[1] + '</option>').join(''); }
+$('#type').onchange = shifts; shifts();
+function say(m, ok) { const o = $('#out'); o.hidden = !m; o.textContent = m; o.className = 'msg ' + (ok ? 'ok' : 'bad'); }
+getDoc(doc(db, 'public', 'doctors')).then(s => {
+  const l = s.exists() ? s.data().list : [];
+  $('#who').innerHTML = l.length ? '<option value="">Choose your name</option>' + l.map(x => '<option value="' + x.id + '">' + x.name.replace(/[<>&"]/g, '') + '</option>').join('') : '<option value="">Names not published yet</option>';
+  if (!l.length) say('The doctor list is not ready yet. Ask the roster coordinator to open the roster once and try again.', false);
+}).catch(() => { $('#who').innerHTML = '<option value="">Could not load names</option>'; say('Could not load the doctor list. Check your internet and reload.', false); });
+function parseDays(str, n) {
+  const out = {};
+  String(str).split(/[\s,;]+/).forEach(tok => {
+    if (!tok) return; const m = tok.match(/^(\d+)(?:-(\d+))?$/); if (!m) return;
+    let a = +m[1], b = m[2] ? +m[2] : a; if (b < a) [a, b] = [b, a];
+    for (let k = Math.max(1, a); k <= Math.min(n, b); k++) out[k] = 1;
+  });
+  return Object.keys(out).map(Number).sort((a, b) => a - b);
+}
+$('#f').onsubmit = async e => {
+  e.preventDefault(); say('');
+  const ym = $('#ym').value, p = ym.split('-'), n = new Date(+p[0], +p[1], 0).getDate(), days = parseDays($('#days').value, n), who = $('#who');
+  if (!who.value) return say('Please choose your name.', false);
+  if (!days.length) return say('Please enter the day numbers, for example 3, 8, 12-14.', false);
+  const type = $('#type').value, shift = type === 'leave' ? 'both' : $('#shift').value;
+  $('#go').disabled = true;
+  try {
+    await addDoc(collection(db, 'incoming'), { doctorId: who.value, doctorName: who.options[who.selectedIndex].text.slice(0, 60), ym, type, shift, days, note: $('#note').value.slice(0, 300), createdAt: serverTimestamp() });
+    say('Sent. Days ' + days.join(', ') + ' have been passed to your coordinator.', true); $('#days').value = ''; $('#note').value = '';
+  } catch (err) { say('Could not send (' + (err.code || err.message) + '). Please try again.', false); }
+  $('#go').disabled = false;
+};
+</script></body></html>

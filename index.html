@@ -1,0 +1,1665 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ICU Duty Roster</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one working column. Setup and requests on top, roster grid in the middle, hours check at the bottom. */
+:root {
+  --bg: #f3f5f4; --surface: #ffffff; --line: #d9dfdc; --fg: #17211e; --muted: #5d6b66;
+  --accent: #0f6b5c; --accent-fg: #ffffff;
+  --day: #fff3d6; --day-fg: #6b4a00; --night: #e4e8fb; --night-fg: #2b3a8f;
+  --ok: #17794a; --ok-bg: #dff3e8; --warn: #9a5b00; --warn-bg: #fdecc8; --bad: #b3261e; --bad-bg: #fbe1de;
+  --sr: #0f6b5c; --sr-bg: #d9efe9; --rs: #6b2f8f; --rs-bg: #f0e4f7;
+  --font: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0f1614; --surface: #17211e; --line: #2a3a35; --fg: #e6efec; --muted: #94a69f;
+  --accent: #3fb59f; --accent-fg: #07241f;
+  --day: #3a2f12; --day-fg: #f0cf85; --night: #1d2447; --night-fg: #aab6f5;
+  --ok: #6fd3a0; --ok-bg: #123325; --warn: #f0c36a; --warn-bg: #3a2c0d; --bad: #ff8d84; --bad-bg: #3d1916;
+  --sr: #6fd0bd; --sr-bg: #16352f; --rs: #d9b3f0; --rs-bg: #35214a; color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #0f1614; --surface: #17211e; --line: #2a3a35; --fg: #e6efec; --muted: #94a69f;
+  --accent: #3fb59f; --accent-fg: #07241f;
+  --day: #3a2f12; --day-fg: #f0cf85; --night: #1d2447; --night-fg: #aab6f5;
+  --ok: #6fd3a0; --ok-bg: #123325; --warn: #f0c36a; --warn-bg: #3a2c0d; --bad: #ff8d84; --bad-bg: #3d1916;
+  --sr: #6fd0bd; --sr-bg: #16352f; --rs: #d9b3f0; --rs-bg: #35214a; color-scheme: dark; }
+
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font-family: var(--font); font-size: 14px; line-height: 1.5;
+  padding-block: 20px 56px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.wrap { max-width: 1180px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+h1 { font-size: 24px; margin: 0; font-weight: 600; letter-spacing: -0.01em; text-wrap: balance; }
+h2 { font-size: 15px; margin: 0; font-weight: 600; }
+.sub { color: var(--muted); margin: 2px 0 0; }
+.mono, td.num, .tile b { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+section { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 16px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.head { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; justify-content: space-between; }
+.row { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); letter-spacing: 0.02em; }
+input, select, button { font: inherit; color: var(--fg); }
+input, select { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; min-width: 0; }
+input[type=number] { width: 76px; }
+input.wide { width: 100%; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.btn { background: var(--accent); color: var(--accent-fg); border: 0; border-radius: 6px; padding: 9px 16px; font-weight: 600; cursor: pointer; }
+.btn.ghost { background: transparent; color: var(--fg); border: 1px solid var(--line); font-weight: 500; }
+.btn:disabled { opacity: .6; cursor: progress; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+.tile { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+.tile span { font-size: 12px; color: var(--muted); }
+.tile b { font-size: 20px; font-weight: 500; }
+.tile small { color: var(--muted); font-size: 12px; }
+.tile.alert { border-color: var(--bad); }
+.tile.alert b { color: var(--bad); }
+.notice { background: var(--warn-bg); color: var(--warn); border-radius: 6px; padding: 9px 12px; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; }
+.notice.bad { background: var(--bad-bg); color: var(--bad); }
+.notice ul { margin: 0; padding-left: 18px; }
+details > summary { cursor: pointer; font-weight: 600; font-size: 15px; }
+.names { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.names .lab { grid-column: 1 / -1; font-size: 12px; color: var(--muted); margin-top: 4px; letter-spacing: 0.04em; text-transform: uppercase; }
+.rules { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.rules input { width: 100%; }
+.reqs { display: flex; flex-wrap: wrap; gap: 8px; }
+.req { display: flex; align-items: center; gap: 8px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 5px 6px 5px 10px; }
+.req button { background: none; border: 0; cursor: pointer; color: var(--muted); font-size: 16px; line-height: 1; padding: 2px 6px; }
+.scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 6px; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { padding: 6px 8px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+th { font-size: 12px; font-weight: 500; color: var(--muted); letter-spacing: 0.03em; white-space: nowrap; }
+thead th.d { background: var(--day); color: var(--day-fg); }
+thead th.n { background: var(--night); color: var(--night-fg); }
+tbody tr:last-child td { border-bottom: 0; }
+td.date { white-space: nowrap; font-family: var(--mono); }
+tr.off td.date { color: var(--bad); }
+tr.off td { background: color-mix(in srgb, var(--bad-bg) 35%, transparent); }
+td.num { text-align: right; }
+td.cell { min-width: 150px; }
+.cellbox { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.chip { border: 0; border-radius: 4px; padding: 2px 7px; cursor: pointer; font-size: 12.5px; background: var(--bg); border: 1px solid var(--line); }
+.chip.sr { background: var(--sr-bg); color: var(--sr); border-color: transparent; font-weight: 500; }
+.rules label.chk { flex-direction: row; align-items: center; gap: 8px; color: var(--fg); font-size: 13px; grid-column: 1 / -1; }
+.rules input[type=checkbox] { width: auto; }
+#off tr.grp td { background: var(--bg); font-weight: 600; }
+.chip.pin { box-shadow: inset 3px 0 0 var(--accent); padding-left: 9px; }
+.chip.rs { background: var(--rs-bg); color: var(--rs); border-color: transparent; font-weight: 500; }
+.dtab td { vertical-align: middle; }
+.dtab input[type=text] { width: 100%; min-width: 130px; }
+.dtab input[type=number] { width: 84px; }
+.dtab tr.grp td { background: var(--bg); font-weight: 600; }
+.dtab .mini { background: none; border: 1px solid var(--line); border-radius: 6px; padding: 3px 9px; cursor: pointer; font-size: 12.5px; margin-left: 10px; font-weight: 500; }
+.dtab .del { background: none; border: 0; color: var(--muted); font-size: 18px; cursor: pointer; padding: 2px 8px; }
+.chip.bad { outline: 2px solid var(--bad); }
+.chip:hover { filter: brightness(.95); }
+.chip:disabled { cursor: default; opacity: .8; }
+tr.locked td { background: color-mix(in srgb, var(--line) 40%, transparent); }
+tr.locked td.date::after { content: ' \00b7 locked'; font-size: 11px; color: var(--muted); }
+.gap { color: var(--bad); font-size: 12px; font-weight: 500; }
+select.add { padding: 1px 2px; width: 38px; font-size: 12.5px; color: var(--muted); }
+.pill { display: inline-block; border-radius: 99px; padding: 1px 9px; font-size: 12px; font-family: var(--mono); }
+.pill.ok { background: var(--ok-bg); color: var(--ok); }
+.pill.warn { background: var(--warn-bg); color: var(--warn); }
+.pill.bad { background: var(--bad-bg); color: var(--bad); }
+.hint { color: var(--muted); font-size: 12.5px; margin: 0; }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12.5px; color: var(--muted); }
+textarea#copybox { width: 100%; height: 120px; font-family: var(--mono); font-size: 12px; background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; }
+#chg { position: sticky; top: 8px; z-index: 5; background: var(--surface); border: 2px solid var(--accent); border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 6px 20px rgba(0,0,0,.18); max-height: 70vh; overflow: auto; }
+#chg .phead { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
+#chg .phead button { background: none; border: 0; font-size: 20px; cursor: pointer; color: var(--muted); }
+#chg label.chk { flex-direction: row; align-items: center; gap: 8px; color: var(--fg); font-size: 13px; }
+#chg .cand { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; }
+#chg .cand.no { opacity: .6; }
+#chg .cand .grow { flex: 1 1 200px; }
+#chg .btn { padding: 5px 12px; }
+.btn.on { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+#log ol { margin: 0; padding-left: 20px; }
+@media (prefers-reduced-motion: no-preference) { .btn { transition: opacity .15s; } }
+</style>
+
+<style>
+[hidden] { display: none !important; }
+#gate { position: fixed; inset: 0; z-index: 100; background: var(--bg); display: flex; align-items: center; justify-content: center; padding: 20px; }
+#gate .card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 28px; max-width: 420px; width: 100%; display: flex; flex-direction: column; gap: 14px; text-align: center; }
+#gate h1 { font-size: 22px; }
+#bar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; justify-content: space-between; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; font-size: 13px; }
+#bar .st { color: var(--muted); }
+#bar .st.bad { color: var(--bad); font-weight: 500; }
+#inbox .it { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; }
+#inbox .it .grow { flex: 1 1 280px; }
+#inbox .btn { padding: 5px 12px; }
+</style>
+</head><body>
+<div id="gate"><div class="card"><h1>ICU Duty Roster</h1><p class="hint" id="gateMsg">Sign in with your Google account to open the roster.</p><button class="btn" id="signin" type="button">Sign in with Google</button><p class="hint">Only the roster editors can open this page. Doctors send their requests on the request page.</p></div></div>
+<div id="bar" hidden><span class="st" id="st">Starting…</span><span class="row" style="gap:8px"><span class="hint" id="who"></span><button class="btn ghost" id="bk" type="button">Download backup</button><button class="btn ghost" id="rs" type="button">Restore backup</button><input id="rsf" type="file" accept="application/json,.json" hidden><button class="btn ghost" id="signout" type="button">Sign out</button></span></div>
+
+<div class="wrap">
+  <div class="head">
+    <div>
+      <h1>ICU Duty Roster</h1>
+      <p class="sub">Day 9am–5pm (8h) and night 5pm–9am (16h). Each doctor works 8h × working days in the month.</p>
+    </div>
+    <div class="row">
+      <label for="month">Month<input id="month" type="month"></label>
+      <label for="o_maxSrNights">Max senior nights<input id="o_maxSrNights" data-opt="maxSrNights" type="number" min="0" max="31" style="width:90px"></label>
+      <label for="holidays">Holidays (dates)<input id="holidays" type="text" placeholder="e.g. 25, 26" style="width:130px"></label>
+      <button class="btn" id="gen" type="button">Generate roster</button>
+    </div>
+  </div>
+
+  <div id="sampleBanner" class="notice" hidden>
+    <span>Names and requests below are examples. Put in your own, then press Generate roster.</span>
+    <button class="btn ghost" id="clearSample" type="button">Clear example requests</button>
+  </div>
+
+  <div class="tiles" id="tiles"></div>
+  <div id="alerts"></div>
+  <section id="inbox" hidden>
+    <div><h2>Requests from doctors</h2><p class="hint">Sent from the request page. Accept puts it into the roster as a normal request or leave. Requests are only accepted for the month that is open now.</p></div>
+    <div id="inboxList" style="display:flex;flex-direction:column;gap:8px"></div>
+  </section>
+
+  <section>
+    <h2>Doctor requests</h2>
+    <p class="hint">Cannot do a shift: the doctor keeps their full hours and is simply not placed there. Leave: the doctor is off both shifts, and their target drops by 8 h for each working day of leave (Sundays and holidays take nothing off). Mandatory duty: the doctor is placed on that shift on those days before anything else, for example all the nights they asked for. If it breaks a rule or clashes with leave, it still stays and is flagged in red.</p>
+    <form class="row" id="reqForm">
+      <label for="rqDoc">Doctor<select id="rqDoc"></select></label>
+      <label for="rqFrom">From day<input id="rqFrom" type="number" min="1" max="31" value="1"></label>
+      <label for="rqTo">To day<input id="rqTo" type="number" min="1" max="31" value="1"></label>
+      <label for="rqDates">Or list of days<input id="rqDates" type="text" placeholder="e.g. 3, 8, 12-14" style="width:150px"></label>
+      <label for="rqType">Type<select id="rqType"><option value="off">Cannot do a shift</option><option value="leave">Leave (whole days)</option><option value="must">Mandatory duty (must do)</option></select></label>
+      <label for="rqShift"><span id="rqShiftLab">Cannot do</span><select id="rqShift"><option value="both">Day and night</option><option value="D">Day 9–5</option><option value="N">Night 5pm–9am</option><option value="DN" disabled>24 hours (9am–9am)</option></select></label>
+      <button class="btn ghost" type="submit">Add request</button>
+    </form>
+    <div class="reqs" id="reqs"></div>
+  </section>
+
+  <section>
+    <details>
+      <summary>Doctors and rules</summary>
+      <div style="display:flex;flex-direction:column;gap:16px;margin-top:14px">
+        <div id="docs"></div>
+        <div class="rules" id="rules"></div>
+      </div>
+    </details>
+  </section>
+
+  <section>
+    <div class="head">
+      <div>
+        <h2>Roster</h2>
+        <p class="hint">Click a name to find a replacement, swap the duty or remove it. Use + to add a doctor to a shift. Days up to the locked day never change.</p>
+      </div>
+      <div class="row">
+        <label for="lockTo">Locked up to day<input id="lockTo" type="number" min="0" max="31" value="0" style="width:80px"></label>
+        <button class="btn ghost" id="lockToday" type="button" hidden>Lock up to yesterday</button>
+        <button class="btn ghost" id="fixGaps" type="button">Fix request clashes</button>
+        <button class="btn ghost" id="xlsx" type="button" hidden>Download Excel</button>
+        <button class="btn ghost" id="pdf" type="button" hidden>Download PDF</button>
+        <button class="btn ghost" id="bkData" type="button" hidden>Save all data (backup)</button>
+        <button class="btn ghost" id="copy" type="button">Copy roster as text</button>
+      </div>
+    </div>
+    <div class="legend"><span>Seniors are green, senior residents are purple.</span><span>A coloured bar on a name means a requested duty.</span><span>A red outline means a rule or request is broken.</span><span>Grey rows are locked.</span></div>
+    <p class="hint" id="expMsg" role="status" aria-live="polite"></p>
+    <textarea id="copybox" hidden readonly aria-label="Roster text"></textarea>
+    <div id="chg" hidden></div>
+    <div class="scroll"><table id="grid"></table></div>
+  </section>
+
+  <section>
+    <div class="head"><div><h2>Changes this month</h2><p class="hint">Every replacement, swap and re-plan is written here, so everybody can see what was changed after the roster went out.</p></div><button class="btn ghost" id="clearLog" type="button">Clear list</button></div>
+    <div id="log"></div>
+  </section>
+
+  <section>
+    <h2>Hours check</h2>
+    <div class="scroll"><table id="hours"></table></div>
+  </section>
+
+  <section>
+    <h2>Sunday and holiday duty</h2>
+    <p class="hint" id="offHint"></p>
+    <div class="scroll"><table id="off"></table></div>
+    <div class="scroll"><table id="offDays"></table></div>
+  </section>
+</div>
+
+<script>
+/* ICU roster engine. Shifts: D = 9am-5pm (8h), N = 5pm-9am (16h). */
+(function (root) {
+  var DUR = { D: 8, N: 16 };
+
+  function rng(a) {
+    return function () {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      var t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function calendar(year, month, holidays) {
+    var n = new Date(year, month + 1, 0).getDate();
+    var days = [], working = 0;
+    for (var d = 1; d <= n; d++) {
+      var dow = new Date(year, month, d).getDay();
+      var sun = dow === 0, hol = holidays.indexOf(d) >= 0;
+      var w = !sun && !hol;
+      if (w) working++;
+      days.push({ d: d, dow: dow, sun: sun, hol: hol, working: w });
+    }
+    return { n: n, days: days, working: working, target: working * 8 };
+  }
+
+  function blockedSet(requests, n) {
+    var s = {};
+    (requests || []).forEach(function (r) {
+      if (r.must) return;   // mandatory duties never block
+      var from = Math.max(1, r.from), to = Math.min(n, r.to || r.from);
+      for (var d = from; d <= to; d++) {
+        if (r.shift === 'both' || r.shift === 'D') s[r.doc + '|' + d + '|D'] = 1;
+        if (r.shift === 'both' || r.shift === 'N') s[r.doc + '|' + d + '|N'] = 1;
+      }
+    });
+    return s;
+  }
+
+  /* Leave days per doctor, and each doctor's own hours target (8 h less per working day of leave). */
+  function targets(cfg, cal) {
+    var ld = {}, t = {};
+    (cfg.requests || []).forEach(function (r) {
+      if (!r.leave) return;
+      ld[r.doc] = ld[r.doc] || {};
+      for (var d = Math.max(1, r.from); d <= Math.min(cal.n, r.to || r.from); d++) ld[r.doc][d] = 1;
+    });
+    cfg.docs.forEach(function (x) {
+      var c = 0; Object.keys(ld[x.id] || {}).forEach(function (d) { if (cal.days[d - 1].working) c++; });
+      t[x.id] = Math.max(0, cal.target - 8 * c + Math.round((x.extraH || 0) / 8) * 8);
+    });
+    return t;
+  }
+
+  /* Mandatory duties ("must do"): shifts a doctor has asked for and that are placed before anything else. */
+  function pinsOf(cfg, n) {
+    var seen = {}, list = [], key = {}, byDoc = {};
+    (cfg.requests || []).forEach(function (r) {
+      if (!r.must) return;
+      (r.days || []).forEach(function (d) {
+        if (d < 1 || d > n) return;
+        (r.shift === 'DN' ? ['D', 'N'] : [r.shift]).forEach(function (sh) {   // DN = 24 hour duty, 9am to 9am
+          var k = r.doc + '|' + d + '|' + sh; if (seen[k]) return; seen[k] = 1;
+          list.push({ doc: r.doc, d: d, sh: sh }); key[k] = 1;
+        });
+      });
+    });
+    list.sort(function (a, b) { return a.d - b.d; });
+    list.forEach(function (p) {
+      var b = byDoc[p.doc] = byDoc[p.doc] || { w: {}, nights: 0, hours: 0, maxWork: 0, maxRun: 0 };
+      b.w[p.d] = (b.w[p.d] === 'N' || p.sh === 'N') ? 'N' : 'D'; b.hours += DUR[p.sh]; if (p.sh === 'N') b.nights++;
+    });
+    Object.keys(byDoc).forEach(function (id) {
+      var b = byDoc[id], run = 0, nrun = 0;
+      for (var d = 1; d <= n; d++) {
+        if (b.w[d]) { run++; b.maxWork = Math.max(b.maxWork, run); } else run = 0;
+        if (b.w[d] === 'N') { nrun++; b.maxRun = Math.max(b.maxRun, nrun); } else nrun = 0;
+      }
+    });
+    return { list: list, key: key, byDoc: byDoc };
+  }
+  var NOPIN = { maxWork: 0, maxRun: 0, nights: 0, hours: 0 };
+
+  /* Longest run of nights in a row allowed for a doctor: their own request wins, then the senior rule, then the general limit. */
+  function runCapOf(x, o) { return x.nightRun >= 1 ? x.nightRun : (x.role === 'sr' && o.srNoB2B ? 1 : o.maxNights); }
+
+  function emptyRoster(n) {
+    var r = [null];
+    for (var d = 1; d <= n; d++) r.push({ D: { sr: [], jr: [] }, N: { sr: [], jr: [] } });
+    return r;
+  }
+
+  /* Count hours, shifts and rule violations for any roster (generated or hand edited). */
+  function evaluate(cfg, cal, roster) {
+    var o = cfg.opts, blocked = blockedSet(cfg.requests, cal.n), tg = targets(cfg, cal), pins = pinsOf(cfg, cal.n);
+    var byDoc = {}, issues = [], dm = {};
+    cfg.docs.forEach(function (x) { dm[x.id] = x; });
+    cfg.docs.forEach(function (x) {
+      byDoc[x.id] = { id: x.id, role: x.role, target: tg[x.id], nightsWanted: x.nightsSet == null ? null : x.nightsSet, runs: [], f24: [], dan: [], sunD: 0, sunN: 0, holD: 0, holN: 0, hours: 0, nights: 0, days: 0, w: new Array(cal.n + 2).fill(null) };
+    });
+    var uncovered = { srD: 0, srN: 0, jrD: 0, jrN: 0, rsN: 0, rsD: 0 };
+    var hasRs = cfg.docs.some(function (x) { return x.role === 'rs'; }), rsNeed = o.rsNoSr == null ? 1 : o.rsNoSr;
+    for (var d = 1; d <= cal.n; d++) {
+      ['D', 'N'].forEach(function (sh) {
+        var slot = roster[d][sh];
+        var needSr = sh === 'D' ? o.srDay : o.srNight, needJr = sh === 'D' ? o.jrDay : (slot.sr.length < o.srNight ? Math.max(o.jrNight, o.jrNoSr || 0) : o.jrNight);
+        uncovered['sr' + sh] += Math.max(0, needSr - slot.sr.length);
+        uncovered['jr' + sh] += Math.max(0, needJr - slot.jr.length);
+        if (hasRs && slot.sr.length < needSr) {
+          var haveRs = slot.jr.filter(function (id) { return byDoc[id] && byDoc[id].role === 'rs'; }).length;
+          uncovered['rs' + sh] += Math.max(0, rsNeed - haveRs);
+        }
+        slot.sr.concat(slot.jr).forEach(function (id) {
+          var s = byDoc[id]; if (!s) return;
+          if (s.w[d]) {   // a morning plus a night on one date is a 24 hour duty, allowed only if the doctor or a request says so
+            var ok24 = s.w[d] === 'D' && sh === 'N' && ((dm[id] && dm[id].can24) || (pins.key[id + '|' + d + '|D'] && pins.key[id + '|' + d + '|N']));
+            if (ok24) s.f24.push(d); else issues.push({ doc: id, d: d, msg: 'Two shifts on day ' + d });
+          }
+          s.w[d] = sh; s.hours += DUR[sh]; if (sh === 'N') s.nights++; else s.days++;
+          var dayInfo = cal.days[d - 1]; if (dayInfo.sun) s['sun' + sh]++; else if (dayInfo.hol) s['hol' + sh]++;
+          if (blocked[id + '|' + d + '|' + sh]) issues.push({ doc: id, d: d, sh: sh, req: !pins.key[id + '|' + d + '|' + sh], msg: pins.key[id + '|' + d + '|' + sh] ? 'Mandatory duty clashes with a leave or cannot-do request, day ' + d : 'Request not honoured on day ' + d });
+        });
+      });
+    }
+    cfg.docs.forEach(function (x) {
+      var s = byDoc[x.id], run = 0, nrun = 0, pb = pins.byDoc[x.id] || NOPIN;
+      var cap = Math.max(runCapOf(x, o), pb.maxRun), consCap = Math.max(o.maxConsec, pb.maxWork), srCap = Math.max(o.maxSrNights, pb.nights);
+      if (x.role === 'sr' && x.nightsSet == null && o.maxSrNights != null && s.nights > srCap) issues.push({ doc: x.id, d: 0, msg: s.nights + ' nights this month, limit is ' + srCap });
+      for (var d = 1; d <= cal.n; d++) {
+        if ((s.w[d] === 'D' || s.f24.indexOf(d) >= 0) && s.w[d - 1] === 'N') {
+          if (x.dayAfterNight) s.dan.push(d); else issues.push({ doc: x.id, d: d, msg: 'Day shift straight after a night, day ' + d });
+        }
+        run = s.w[d] ? run + 1 : 0;
+        if (s.w[d] === 'N') nrun++; else { if (nrun) s.runs.push(nrun); nrun = 0; }
+        if (run === consCap + 1) issues.push({ doc: x.id, d: d, msg: 'More than ' + consCap + ' days in a row, day ' + d });
+        if (nrun === cap + 1) issues.push({ doc: x.id, d: d, msg: cap === 1 && x.role === 'sr' ? 'Two nights in a row, day ' + d : 'More than ' + cap + ' nights in a row, day ' + d });
+      }
+      if (nrun) s.runs.push(nrun);
+    });
+    pins.list.forEach(function (p) {
+      if (!byDoc[p.doc]) return;
+      var slot = roster[p.d][p.sh];
+      if (slot.sr.indexOf(p.doc) < 0 && slot.jr.indexOf(p.doc) < 0) issues.push({ doc: p.doc, d: p.d, msg: 'Requested duty is missing on day ' + p.d });
+    });
+    return { byDoc: byDoc, uncovered: uncovered, issues: issues };
+  }
+
+  function score(cfg, cal, ev) {
+    var sc = 0, u = ev.uncovered;
+    sc += (u.rsN + u.rsD) * 8000 + (u.jrD + u.jrN) * 10000 + (u.srD + u.srN) * 1000 + ev.issues.length * 5000;
+    var grp = { sr: [], jr: [] };
+    cfg.docs.forEach(function (x) {
+      var s = ev.byDoc[x.id];
+      sc += Math.abs(s.target - s.hours) * 30 + s.f24.length * 200 + s.dan.length * 100;
+      if (s.nightsWanted != null) sc += Math.abs(s.nights - s.nightsWanted) * 600;
+      else grp[x.role === 'sr' ? 'sr' : 'jr'].push(s.nights);
+      var adj = 0;
+      for (var d = 1; d < cal.n; d++) if (s.w[d] && s.w[d + 1]) adj++;
+      sc += adj * 2;
+    });
+    ['sr', 'jr'].forEach(function (k) {
+      var a = grp[k]; if (!a.length) return;
+      var m = a.reduce(function (p, c) { return p + c; }, 0) / a.length;
+      a.forEach(function (v) { sc += (v - m) * (v - m) * 6; });
+    });
+    var og = { sr: [], rs: [], jr: [] };
+    cfg.docs.forEach(function (x) {
+      var s = ev.byDoc[x.id]; og[x.role].push(s);
+      if (x.nightRun >= 2 && s.nights) {   // wants nights together: penalise broken blocks, allow one short remainder
+        var k = x.nightRun, bad = s.runs.filter(function (r) { return r !== k; }).length, allow = s.nights % k ? 1 : 0;
+        sc += Math.max(0, bad - allow) * 150;
+      }
+    });
+    ['sr', 'rs', 'jr'].forEach(function (g) {   // Sunday and holiday duty shared as evenly as possible within each group
+      ['D', 'N'].forEach(function (sh) {
+        var a = og[g].map(function (s) { return s['sun' + sh] + s['hol' + sh]; }); if (a.length < 2) return;
+        var m = a.reduce(function (p, c) { return p + c; }, 0) / a.length;
+        a.forEach(function (v) { sc += (v - m) * (v - m) * 40; });
+      });
+    });
+    return sc;
+  }
+
+  function attempt(cfg, cal, seed, relax, opt) {
+    opt = opt || {};
+    var R = rng(seed), o = cfg.opts, n = cal.n, upto = opt.upto || 0, base = opt.base || null, stick = !!opt.stick;
+    var blocked = blockedSet(cfg.requests, n), tg = targets(cfg, cal), pins = pinsOf(cfg, n);
+    var roster = emptyRoster(n);
+    var st = {};
+    cfg.docs.forEach(function (x) {
+      var want = x.nightsSet == null ? null : x.nightsSet, pb = pins.byDoc[x.id] || NOPIN;
+      st[x.id] = { id: x.id, role: x.role, can24: !!x.can24, dan: !!x.dayAfterNight, hasD: {}, hasN: {}, hours: 0, nights: 0, w: new Array(n + 3).fill(null), want: want, off: { D: 0, N: 0 },
+        runCap: Math.max(runCapOf(x, o), pb.maxRun), consCap: Math.max(o.maxConsec, pb.maxWork), block: x.nightRun >= 2 ? x.nightRun : 0,
+        nightCap: Math.max(pb.nights, want != null ? want : (x.role === 'sr' && o.maxSrNights != null ? o.maxSrNights : Infinity)),
+        cap: Math.max(pb.hours, tg[x.id] + (x.role === 'sr' ? o.seniorOT : 0)) };
+    });
+    var srs = cfg.docs.filter(function (x) { return x.role === 'sr'; }).map(function (x) { return x.id; });
+    var jrs = cfg.docs.filter(function (x) { return x.role !== 'sr'; }).map(function (x) { return x.id; });
+    var rss = cfg.docs.filter(function (x) { return x.role === 'rs'; }).map(function (x) { return x.id; });
+    var rsNeed = o.rsNoSr == null ? 1 : o.rsNoSr;
+
+    function runLen(s, d, dir, test) { var c = 0, k = d + dir; while (k >= 1 && k <= n && test(s.w[k])) { c++; k += dir; } return c; }
+    function can(id, d, sh) {
+      var s = st[id];
+      if (blocked[id + '|' + d + '|' + sh]) return false;
+      if (sh === 'D' ? s.hasD[d] : s.hasN[d]) return false;
+      if ((sh === 'D' ? s.hasN[d] : s.hasD[d]) && !s.can24) return false;   // second shift on one date = 24 hour duty
+      if (s.hours + DUR[sh] > s.cap) return false;
+      if (sh === 'N' && s.nights >= s.nightCap) return false;
+      if (sh === 'D' && s.want != null && s.cap - s.hours - 8 < 16 * Math.max(0, s.want - s.nights)) return false;
+      var danOk = relax && s.dan;   // morning straight after a night: last resort, only for doctors who allow it
+      if (sh === 'D' && s.w[d - 1] === 'N' && !danOk) return false;
+      if (sh === 'N' && s.w[d + 1] === 'D' && !danOk) return false;
+      var any = function (v) { return !!v; }, nt = function (v) { return v === 'N'; };
+      if (runLen(s, d, -1, any) + runLen(s, d, 1, any) + 1 > s.consCap) return false;
+      if (sh === 'N' && runLen(s, d, -1, nt) + runLen(s, d, 1, nt) + 1 > s.runCap) return false;
+      return true;
+    }
+    function put(id, d, sh, role) {
+      var s0 = st[id];
+      if (sh === 'N') { s0.hasN[d] = 1; s0.w[d] = 'N'; s0.nights++; } else { s0.hasD[d] = 1; if (!s0.hasN[d]) s0.w[d] = 'D'; }
+      s0.hours += DUR[sh]; roster[d][sh][role].push(id);
+      if (!cal.days[d - 1].working) st[id].off[sh]++;
+    }
+    // a doctor who wants nights together gets the neighbouring nights too, while seats are open
+    function extend(id, d, role, open) {
+      var k = st[id].block; if (k < 2) return;
+      var len = 1, e = d + 1;
+      while (len < k && e <= n && open(e) && can(id, e, 'N')) { put(id, e, 'N', role); len++; e++; }
+      e = d - 1;
+      while (len < k && e > upto && open(e) && can(id, e, 'N')) { put(id, e, 'N', role); len++; e--; }
+    }
+    function pick(ids, d, sh) {
+      var best = null, bs = -1e9;
+      ids.forEach(function (id) {
+        if (!can(id, d, sh)) return;
+        var s = st[id];
+        var sc = (s.cap - s.hours) + R() * 24;
+        if (stick && inBase(id, d, sh)) sc += 70;   // re-planning: stay close to the roster already in use
+        if (sh === 'N' && s.want != null && s.nights < s.want) sc += 60;
+        if (!cal.days[d - 1].working) sc -= 40 * s.off[sh];
+        if (s.hasD[d] || s.hasN[d]) sc -= 100;   // 24 hour duty only when nothing better fits
+        if (sh === 'D' && s.w[d - 1] === 'N') sc -= 80;
+        if (s.w[d - 1]) sc -= 40;
+        if (s.w[d + 1]) sc -= 40;
+        if (s.w[d - 2] === 'N') sc -= 10;
+        if (sc > bs) { bs = sc; best = id; }
+      });
+      return best;
+    }
+    function spread(list) { // golden-ratio ordering so gaps are evenly spaced
+      var off = R(), g = 0.6180339887;
+      return list.map(function (d, i) { return { d: d, k: (off + i * g) % 1 }; })
+        .sort(function (a, b) { return a.k - b.k; }).map(function (x) { return x.d; });
+    }
+    function inBase(id, d, sh) { var q = base && base[d] && base[d][sh]; return !!q && (q.sr.indexOf(id) >= 0 || q.jr.indexOf(id) >= 0); }
+    // days up to `upto` are locked: copied as they are, never touched
+    for (var ld = 1; ld <= upto && base; ld++) ['D', 'N'].forEach(function (sh0) { ['sr', 'jr'].forEach(function (rl) { base[ld][sh0][rl].forEach(function (id0) { if (st[id0]) put(id0, ld, sh0, rl); }); }); });
+    var all = []; for (var d = upto + 1; d <= n; d++) all.push(d);
+    var rest = all.filter(function (d) { return cal.days[d - 1].working; });
+    var off = all.filter(function (d) { return !cal.days[d - 1].working; });
+    var dayOrder = spread(rest).concat(spread(off));  // seniors cover working days first
+    var nightOrder = spread(all);
+
+    // 0. mandatory duties go in first, whatever else is happening
+    pins.list.forEach(function (p) {
+      var s = st[p.doc]; if (!s || p.d <= upto || (p.sh === 'D' ? s.hasD[p.d] : s.hasN[p.d])) return;
+      put(p.doc, p.d, p.sh, s.role === 'sr' ? 'sr' : 'jr');
+    });
+    var nRs = function (arr) { return arr.filter(function (id) { return st[id].role === 'rs'; }).length; };
+    // A. senior seats, nights first
+    var openSr = function (e) { return roster[e].N.sr.length < o.srNight; };
+    nightOrder.forEach(function (d) { while (roster[d].N.sr.length < o.srNight) { var id = pick(srs, d, 'N'); if (!id) break; put(id, d, 'N', 'sr'); extend(id, d, 'sr', openSr); } });
+    dayOrder.forEach(function (d) { while (roster[d].D.sr.length < o.srDay) { var id = pick(srs, d, 'D'); if (!id) break; put(id, d, 'D', 'sr'); } });
+    extras(srs, 'sr', o.maxSrDay == null ? o.srDay : o.maxSrDay, 0);   // decide senior cover first
+    // B. junior base seats
+    // nights with no senior need more juniors (o.jrNoSr) and are filled first
+    var noSr = function (d) { return roster[d].N.sr.length < o.srNight; };
+    var openJr = function (e) { return roster[e].N.jr.length < (noSr(e) ? Math.max(o.jrNight, o.jrNoSr || 0) : o.jrNight); };
+    var nightsB = nightOrder.slice().sort(function (a, b) { return (noSr(a) ? 0 : 1) - (noSr(b) ? 0 : 1); });
+    nightsB.forEach(function (d) {
+      var need = noSr(d) ? Math.max(o.jrNight, o.jrNoSr || 0) : o.jrNight;
+      while (roster[d].N.jr.length < need) {
+        var id = null;
+        if (noSr(d) && nRs(roster[d].N.jr) < rsNeed && rss.length) id = pick(rss, d, 'N');   // a senior resident covers for the missing senior
+        if (!id) id = pick(jrs, d, 'N');
+        if (!id) break;
+        put(id, d, 'N', 'jr'); extend(id, d, 'jr', openJr);
+      }
+    });
+    // mornings with no senior also need a senior resident among the juniors, filled first
+    var noSrD = function (d) { return roster[d].D.sr.length < o.srDay; };
+    var daysB = spread(all).sort(function (a, b) { return (noSrD(a) ? 0 : 1) - (noSrD(b) ? 0 : 1); });
+    daysB.forEach(function (d) {
+      while (roster[d].D.jr.length < o.jrDay) {
+        var id = null;
+        if (noSrD(d) && nRs(roster[d].D.jr) < rsNeed && rss.length) id = pick(rss, d, 'D');
+        if (!id) id = pick(jrs, d, 'D');
+        if (!id) break;
+        put(id, d, 'D', 'jr');
+      }
+    });
+    // C. extra doctors to complete hours (juniors: day or night; seniors: day only)
+    function extras(ids, role, maxD, maxN) {
+      var progress = true;
+      while (progress) {
+        progress = false;
+        var order = ids.slice().sort(function (a, b) { return (st[b].cap - st[b].hours) - (st[a].cap - st[a].hours) + (R() - 0.5); });
+        for (var q = 0; q < order.length; q++) {
+          var id = order[q], rem = st[id].cap - st[id].hours;
+          if (rem < 8) continue;
+          var best = null, bs = -1e9;
+          for (var dd = upto + 1; dd <= n; dd++) {
+            ['D', 'N'].forEach(function (sh) {
+              if (!can(id, dd, sh)) return;
+              var cnt = roster[dd][sh][role].length, max = sh === 'D' ? maxD : maxN;
+              if (cnt >= max) return;
+              var sc = -cnt * 10 + R() * 6 + (sh === 'N' && rem >= 16 ? 4 : 0) + (stick && inBase(id, dd, sh) ? 30 : 0);
+              if (sh === 'N' && st[id].want != null && st[id].nights < st[id].want) sc += 50;
+              if (!cal.days[dd - 1].working) sc -= 25 * st[id].off[sh];
+              if (st[id].hasD[dd] || st[id].hasN[dd]) sc -= 100;
+              if (st[id].w[dd - 1]) sc -= 8;
+              if (st[id].w[dd + 1]) sc -= 8;
+              if (sc > bs) { bs = sc; best = [dd, sh]; }
+            });
+          }
+          if (best) { put(id, best[0], best[1], role); progress = true; }
+        }
+      }
+    }
+    extras(jrs, 'jr', o.maxJrDay, o.maxJrNight);
+    var ev = evaluate(cfg, cal, roster);
+    return { roster: roster, ev: ev, score: score(cfg, cal, ev) };
+  }
+
+  function needsRelax(cfg, ev) {
+    var u = ev.uncovered;
+    return u.jrD + u.jrN + u.rsN + u.rsD > 0 || cfg.docs.some(function (x) { return ev.byDoc[x.id].hours !== ev.byDoc[x.id].target; });
+  }
+
+  function generate(cfg, tries) {
+    var cal = calendar(cfg.year, cfg.month, cfg.holidays), n = tries || 400, best = null, usedRelax = false;
+    for (var i = 0; i < n; i++) {
+      var r = attempt(cfg, cal, 1000 + i * 7919, false);
+      if (!best || r.score < best.score) best = r;
+    }
+    // last resort: only if seats or hours are still short, let doctors who allow it do a morning straight after a night
+    if (cfg.docs.some(function (x) { return x.dayAfterNight; }) && needsRelax(cfg, best.ev)) {
+      for (var j = 0; j < Math.ceil(n / 2); j++) {
+        var r2 = attempt(cfg, cal, 500000 + j * 7919, true);
+        if (r2.score < best.score) { best = r2; usedRelax = true; }
+      }
+    }
+    return { cal: cal, roster: best.roster, ev: best.ev, score: best.score, usedRelax: usedRelax };
+  }
+
+
+  function cloneRoster(r) {
+    return r.map(function (x) { return x && { D: { sr: x.D.sr.slice(), jr: x.D.jr.slice() }, N: { sr: x.N.sr.slice(), jr: x.N.jr.slice() } }; });
+  }
+  function slotHas(q, id) { return q.sr.indexOf(id) >= 0 || q.jr.indexOf(id) >= 0; }
+  function seatOf(q, id) { return q.sr.indexOf(id) >= 0 ? 'sr' : q.jr.indexOf(id) >= 0 ? 'jr' : null; }
+  function issueKeys(ev) { var k = {}; ev.issues.forEach(function (i) { k[i.doc + '|' + i.d + '|' + i.msg] = 1; }); return k; }
+  function uncTotal(ev) { var u = ev.uncovered; return u.srD + u.srN + u.jrD + u.jrN + u.rsD + u.rsN; }
+
+  /* Seat rules: a senior seat can be taken by a senior or a senior resident (who then sits among the juniors, the shift running without a senior).
+     A junior seat can be taken by a junior or a senior resident. */
+  function eligibleSeat(list, x) { return list === 'sr' ? (x.role === 'sr' || x.role === 'rs') : (x.role === 'rs' || x.role === 'jr'); }
+  function listOfRole(x) { return x.role === 'sr' ? 'sr' : 'jr'; }
+  function jrUnc(ev) { var u = ev.uncovered; return u.jrD + u.jrN + u.rsD + u.rsN; }
+  function srUnc(ev) { var u = ev.uncovered; return u.srD + u.srN; }
+  function f24Up(a, b, id) { return a.byDoc[id].f24.length > b.byDoc[id].f24.length; }
+  function danUp(a, b, id) { return a.byDoc[id].dan.length > b.byDoc[id].dan.length; }
+
+  /* Who could take one seat? Every eligible doctor is tried in a copy of the roster; anything that would break a rule is greyed with the reason. */
+  function candidates(cfg, cal, roster, d, sh, role, exclude, lockTo) {
+    var base = evaluate(cfg, cal, roster), bk = issueKeys(base), out = [];
+    cfg.docs.forEach(function (x) {
+      if (x.id === exclude || !eligibleSeat(role, x) || slotHas(roster[d][sh], x.id)) return;
+      var tr = cloneRoster(roster); tr[d][sh][listOfRole(x)].push(x.id);
+      var ev = evaluate(cfg, cal, tr), why = [];
+      ev.issues.forEach(function (i) { if (!bk[i.doc + '|' + i.d + '|' + i.msg]) why.push(i.msg); });
+      var b0 = base.byDoc[x.id], a0 = ev.byDoc[x.id], flags = [];
+      if (a0.f24.length > b0.f24.length) flags.push('24 h duty');
+      if (a0.dan.length > b0.dan.length) flags.push('morning after a night');
+      var noSr = role === 'sr' && x.role === 'rs';
+      if (noSr) flags.push('no senior, covered by senior resident');
+      var after = a0.hours - a0.target, dj = jrUnc(ev) - jrUnc(base), dayI = cal.days[d - 1];
+      var rank = (why.length ? 1e6 : 0) + Math.abs(after) * 10 + (flags.length - (noSr ? 1 : 0)) * 200 + dj * 500 + (noSr ? 150 : 0);
+      if (dayI.sun || dayI.hol) rank += (b0['sun' + sh] + b0['hol' + sh]) * 20;
+      if (sh === 'N') rank += b0.nights * 4;
+      var entry = { id: x.id, ok: !why.length, why: why[0] || '', hoursBefore: b0.hours, hoursAfter: a0.hours, target: a0.target, flags: flags, rank: rank };
+      out.push(entry);
+      // over target after taking this duty: offer to take one of their other duties off, from a place that stays covered without them
+      var over = a0.hours - a0.target;
+      if (!why.length && (over === 8 || over === 16)) {
+        var mine = []; for (var d2 = (lockTo || 0) + 1; d2 <= cal.n; d2++) ['D', 'N'].forEach(function (s2) { if (!(d2 === d && s2 === sh) && slotHas(roster[d2][s2], x.id)) mine.push({ d: d2, sh: s2 }); });
+        var sets = [];
+        mine.forEach(function (m) { if (DUR[m.sh] === over) sets.push({ slots: [m], dist: Math.abs(m.d - d) }); });
+        if (over === 16) mine.filter(function (m) { return m.sh === 'D'; }).forEach(function (m1, i1, arr) { arr.slice(i1 + 1).forEach(function (m2) { sets.push({ slots: [m1, m2], dist: Math.abs(m1.d - d) + Math.abs(m2.d - d) + 20 }); }); });
+        sets.sort(function (p, q) { return p.dist - q.dist; });
+        var kept = 0;
+        for (var k = 0; k < sets.length && kept < 2; k++) {
+          var tr2 = cloneRoster(tr);
+          sets[k].slots.forEach(function (sl) { ['sr', 'jr'].forEach(function (lst) { var l = tr2[sl.d][sl.sh][lst], ix = l.indexOf(x.id); if (ix >= 0) l.splice(ix, 1); }); });
+          var ev2 = evaluate(cfg, cal, tr2), bad2 = false;
+          ev2.issues.forEach(function (i) { if (!bk[i.doc + '|' + i.d + '|' + i.msg]) bad2 = true; });
+          var ts = jrUnc(ev) + srUnc(ev);
+          if (bad2 || jrUnc(ev2) > jrUnc(ev) || srUnc(ev2) > srUnc(ev)) continue;
+          var a2 = ev2.byDoc[x.id], fl2 = flags.slice();
+          if (a2.f24.length > b0.f24.length && fl2.indexOf('24 h duty') < 0) fl2.push('24 h duty');
+          out.push({ id: x.id, ok: true, why: '', hoursBefore: b0.hours, hoursAfter: a2.hours, target: a2.target, flags: fl2, drops: sets[k].slots, rank: rank - Math.abs(after) * 10 + Math.abs(a2.hours - a2.target) * 10 + 30 + sets[k].dist * 0.5 });
+          entry.hasDrop = true; kept++;
+        }
+      }
+    });
+    // A senior seat can also be filled by a senior resident who is an extra on another shift (that shift keeps its senior and juniors):
+    // the resident moves over from there, so their own hours stay the same.
+    if (role === 'sr') cfg.docs.forEach(function (x) {
+      if (x.role !== 'rs' || x.id === exclude || slotHas(roster[d][sh], x.id)) return;
+      var from = []; for (var d2 = (lockTo || 0) + 1; d2 <= cal.n; d2++) if (d2 !== d && roster[d2][sh].jr.indexOf(x.id) >= 0 && roster[d2][sh].sr.length >= 1) from.push(d2);
+      var tries = from.map(function (d2) { return { slots: [{ d: d2, sh: sh }], dist: Math.abs(d2 - d) }; });
+      if (sh === 'N') {   // a night can also come from two extra mornings (16 h either way)
+        var md = []; for (var d3 = (lockTo || 0) + 1; d3 <= cal.n; d3++) if (roster[d3].D.jr.indexOf(x.id) >= 0 && roster[d3].D.sr.length >= 1) md.push(d3);
+        for (var i = 0; i < md.length; i++) for (var j = i + 1; j < md.length; j++) tries.push({ slots: [{ d: md[i], sh: 'D' }, { d: md[j], sh: 'D' }], dist: Math.abs(md[i] - d) + Math.abs(md[j] - d) + 20 });
+      }
+      tries.sort(function (a, b) { return a.dist - b.dist; });
+      var kept = 0;
+      for (var k = 0; k < tries.length && kept < 3; k++) {
+        var tr = cloneRoster(roster);
+        tries[k].slots.forEach(function (sl) { var l = tr[sl.d][sl.sh].jr; l.splice(l.indexOf(x.id), 1); });
+        tr[d][sh].jr.push(x.id);
+        var ev = evaluate(cfg, cal, tr), bad = false;
+        ev.issues.forEach(function (i2) { if (!bk[i2.doc + '|' + i2.d + '|' + i2.msg]) bad = true; });
+        if (bad || jrUnc(ev) > jrUnc(base)) continue;
+        var b0 = base.byDoc[x.id], a0 = ev.byDoc[x.id], flags = ['no senior, covered by senior resident'];
+        if (a0.f24.length > b0.f24.length) flags.push('24 h duty');
+        if (a0.dan.length > b0.dan.length) flags.push('morning after a night');
+        out.push({ id: x.id, ok: true, why: '', hoursBefore: b0.hours, hoursAfter: a0.hours, target: a0.target, flags: flags, slots: tries[k].slots,
+          rank: Math.abs(a0.hours - a0.target) * 10 + (flags.length - 1) * 200 + 150 + tries[k].dist * 0.5 });
+        kept++;
+      }
+    });
+    return out.sort(function (a, b) { return a.rank - b.rank; });
+  }
+
+  /* Exchange between two doctors: A hands the `give` slots to B, B hands the `take` slots to A. Each goes into the list that matches their own level. */
+  function exchange(cfg, roster, a, b, give, take) {
+    var A, B; cfg.docs.forEach(function (x) { if (x.id === a) A = x; if (x.id === b) B = x; });
+    var tr = cloneRoster(roster), i, q, list;
+    for (i = 0; i < give.length; i++) {
+      q = tr[give[i].d][give[i].sh]; list = seatOf(q, a); if (!list || slotHas(q, b)) return null;
+      if (!(eligibleSeat(list, B) || (list === 'jr' && B.role === 'sr' && A.role === 'rs'))) return null;
+      q[list].splice(q[list].indexOf(a), 1); q[listOfRole(B)].push(b);
+    }
+    for (i = 0; i < take.length; i++) {
+      q = tr[take[i].d][take[i].sh]; list = seatOf(q, b); if (!list || slotHas(q, a)) return null;
+      if (!(eligibleSeat(list, A) || (list === 'jr' && A.role === 'sr' && B.role === 'rs'))) return null;
+      q[list].splice(q[list].indexOf(b), 1); q[listOfRole(A)].push(a);
+    }
+    return tr;
+  }
+
+  /* Swap options for one shift of a doctor. Same kind: shift for shift. Different kind: one night for two mornings (or two mornings for a night), so hours stay equal. */
+  function swaps(cfg, cal, roster, doc, d, sh, lockTo) {
+    if (!seatOf(roster[d][sh], doc)) return [];
+    var lk = lockTo || 0, base = evaluate(cfg, cal, roster), bk = issueKeys(base), bj = jrUnc(base), bs = srUnc(base), out = [];
+    var daysOf = function (id, s2) { var r = []; for (var x = lk + 1; x <= cal.n; x++) if (slotHas(roster[x][s2], id)) r.push(x); return r; };
+    function tryIt(b, give, take, kind) {
+      var tr = exchange(cfg, roster, doc, b, give, take); if (!tr) return;
+      var ev = evaluate(cfg, cal, tr), bad = false;
+      ev.issues.forEach(function (i) { if (!bk[i.doc + '|' + i.d + '|' + i.msg]) bad = true; });
+      if (bad || jrUnc(ev) > bj) return;
+      var fl = [];
+      if (f24Up(ev, base, doc) || f24Up(ev, base, b)) fl.push('24 h duty');
+      if (danUp(ev, base, doc) || danUp(ev, base, b)) fl.push('morning after a night');
+      if (srUnc(ev) > bs) fl.push('no senior, covered by senior resident');
+      var dist = 0; take.forEach(function (t) { dist += Math.abs(t.d - d); });
+      out.push({ other: b, kind: kind, give: give, take: take, flags: fl, dist: dist + fl.length * 25 + (kind === 'same' ? 0 : 40) });
+    }
+    cfg.docs.forEach(function (B) {
+      if (B.id === doc) return;
+      if (sh === 'N') {
+        daysOf(B.id, 'N').forEach(function (d2) { if (d2 !== d) tryIt(B.id, [{ d: d, sh: 'N' }], [{ d: d2, sh: 'N' }], 'same'); });
+        var bd = daysOf(B.id, 'D');
+        for (var i = 0; i < bd.length; i++) for (var j = i + 1; j < bd.length; j++) tryIt(B.id, [{ d: d, sh: 'N' }], [{ d: bd[i], sh: 'D' }, { d: bd[j], sh: 'D' }], 'N2D');
+      } else {
+        daysOf(B.id, 'D').forEach(function (d2) { if (d2 !== d) tryIt(B.id, [{ d: d, sh: 'D' }], [{ d: d2, sh: 'D' }], 'same'); });
+        var ad = daysOf(doc, 'D').filter(function (x) { return x !== d; }), bn = daysOf(B.id, 'N');
+        ad.forEach(function (d4) { bn.forEach(function (d2) { tryIt(B.id, [{ d: d, sh: 'D' }, { d: d4, sh: 'D' }], [{ d: d2, sh: 'N' }], 'D2N'); }); });
+      }
+    });
+    return out.sort(function (a, b) { return a.dist - b.dist; }).slice(0, 30);
+  }
+
+  /* Requests added after the roster was made (for example leave): find a substitute for every shift they uncover, one by one. */
+  function fixGaps(cfg, cal, roster, lockTo) {
+    var work = cloneRoster(roster), changes = [], left = [], seen = {};
+    evaluate(cfg, cal, work).issues.filter(function (i) { return i.req && i.sh; }).forEach(function (i) {
+      var k = i.doc + '|' + i.d + '|' + i.sh; if (seen[k]) return; seen[k] = 1;
+      if (i.d <= (lockTo || 0)) { left.push({ doc: i.doc, d: i.d, sh: i.sh, why: 'that day has already passed' }); return; }
+      var role = seatOf(work[i.d][i.sh], i.doc); if (!role) return;
+      var l = work[i.d][i.sh][role]; l.splice(l.indexOf(i.doc), 1);
+      var best = candidates(cfg, cal, work, i.d, i.sh, role, i.doc, lockTo).filter(function (c) { return c.ok && !c.slots; })[0];
+      if (best) { var bd = cfg.docs.filter(function (x) { return x.id === best.id; })[0]; work[i.d][i.sh][listOfRole(bd)].push(best.id); changes.push({ d: i.d, sh: i.sh, from: i.doc, to: best.id }); }
+      else { l.push(i.doc); left.push({ doc: i.doc, d: i.d, sh: i.sh, why: 'nobody free can take it without breaking a rule' }); }
+    });
+    return { roster: work, changes: changes, left: left };
+  }
+
+  function diffRoster(a, b, upto) {
+    var out = [];
+    for (var d = (upto || 0) + 1; d < a.length; d++) ['D', 'N'].forEach(function (sh) {
+      var o = a[d][sh].sr.concat(a[d][sh].jr), nw = b[d][sh].sr.concat(b[d][sh].jr);
+      var rem = o.filter(function (x) { return nw.indexOf(x) < 0; }), add = nw.filter(function (x) { return o.indexOf(x) < 0; });
+      if (rem.length || add.length) out.push({ d: d, sh: sh, removed: rem, added: add });
+    });
+    return out;
+  }
+
+  /* Last resort: days up to `upto` stay exactly as they are, the rest of the month is planned again, staying as close to the current roster as it can. */
+  function replan(cfg, roster, upto, tries) {
+    var cal = calendar(cfg.year, cfg.month, cfg.holidays), n = tries || 250, best = null;
+    function pass(relax, from, count) {
+      for (var i = 0; i < count; i++) {
+        var r = attempt(cfg, cal, from + i * 7919, relax, { upto: upto, base: roster, stick: true });
+        r.score += diffRoster(roster, r.roster, upto).length * 25;
+        if (!best || r.score < best.score) best = r;
+      }
+    }
+    pass(false, 1000, n);
+    if (cfg.docs.some(function (x) { return x.dayAfterNight; }) && needsRelax(cfg, best.ev)) pass(true, 500000, Math.ceil(n / 2));
+    return { cal: cal, roster: best.roster, ev: best.ev, changes: diffRoster(roster, best.roster, upto) };
+  }
+
+  var api = { candidates: candidates, swaps: swaps, fixGaps: fixGaps, replan: replan, cloneRoster: cloneRoster, exchange: exchange, listOfRole: listOfRole, diffRoster: diffRoster, targets: targets, calendar: calendar, generate: generate, evaluate: evaluate, emptyRoster: emptyRoster, DUR: DUR };
+  if (typeof module !== 'undefined') module.exports = api; else root.Solver = api;
+})(this);
+
+</script>
+<script>
+/* Roster export: .xlsx written by hand (zip of XML), .pdf drawn with pdf-lib.
+   model = { title, month, target, days:[{d,dow,off}], rows:[{date,dow,off,dS,dJ,nS,nJ}],
+             doctors:[{name,role,target,hours,dayShifts,nights,grid:[null|'D'|'N']}] } */
+(function (root) {
+  var enc = new TextEncoder();
+  function lvl(r) { return r === 'sr' ? 'Senior' : r === 'rs' ? 'Senior resident' : 'Junior'; }
+  function xml(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, ''); }
+  function colName(i) { var s = ''; i++; while (i > 0) { var m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; }
+
+  /* ---------- xlsx ---------- */
+  var ST = { title: 1, head: 2, text: 3, off: 4, headD: 5, headN: 6, num: 7, grid: 8, gridD: 9, gridN: 10, ok: 11, warn: 12, bad: 13, wrap: 14, wrapOff: 15, gridOff: 16, headOff: 17 };
+
+  function sheet(rows, cols, freeze, merges) {
+    var x = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0" showGridLines="0">';
+    if (freeze) x += '<pane xSplit="' + freeze.x + '" ySplit="' + freeze.y + '" topLeftCell="' + colName(freeze.x) + (freeze.y + 1) + '" activePane="' + (freeze.x ? 'bottomRight' : 'bottomLeft') + '" state="frozen"/>';
+    x += '</sheetView></sheetViews><sheetFormatPr defaultRowHeight="16"/><cols>';
+    cols.forEach(function (w, i) { x += '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w + '" customWidth="1"/>'; });
+    x += '</cols><sheetData>';
+    rows.forEach(function (r, ri) {
+      x += '<row r="' + (ri + 1) + '"' + (r.h ? ' ht="' + r.h + '" customHeight="1"' : '') + '>';
+      r.c.forEach(function (c, ci) {
+        if (c === null || c === undefined) return;
+        var ref = colName(ci) + (ri + 1), s = c.s || 0;
+        if (typeof c.v === 'number') x += '<c r="' + ref + '" s="' + s + '"><v>' + c.v + '</v></c>';
+        else x += '<c r="' + ref + '" s="' + s + '" t="inlineStr"><is><t xml:space="preserve">' + xml(c.v === undefined ? '' : c.v) + '</t></is></c>';
+      });
+      x += '</row>';
+    });
+    x += '</sheetData>';
+    if (merges && merges.length) x += '<mergeCells count="' + merges.length + '">' + merges.map(function (m) { return '<mergeCell ref="' + m + '"/>'; }).join('') + '</mergeCells>';
+    return x + '<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup orientation="landscape" fitToHeight="0"/></worksheet>';
+  }
+
+  var STYLES = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+    '<fonts count="4"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="14"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>' +
+    '<fills count="9"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>' +
+    ['0F6B5C', 'FFF3D6', 'E4E8FB', 'FBE1DE', 'DFF3E8', 'FDECC8', 'F3C9C4'].map(function (c) { return '<fill><patternFill patternType="solid"><fgColor rgb="FF' + c + '"/><bgColor indexed="64"/></patternFill></fill>'; }).join('') + '</fills>' +
+    '<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border>' + ['left', 'right', 'top', 'bottom'].map(function (s) { return '<' + s + ' style="thin"><color rgb="FFBFC8C4"/></' + s + '>'; }).join('') + '<diagonal/></border></borders>' +
+    '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="18">' +
+    function () {
+      // [font, fill, border, halign, wrap]
+      var defs = [[0, 0, 0], [1, 0, 0], [2, 2, 1, 'center'], [0, 0, 1], [0, 5, 1], [3, 3, 1, 'center'], [3, 4, 1, 'center'], [0, 0, 1, 'right'], [0, 0, 1, 'center'], [3, 3, 1, 'center'], [3, 4, 1, 'center'], [3, 6, 1, 'center'], [3, 7, 1, 'center'], [3, 8, 1, 'center'], [0, 0, 1, 'left', 1], [0, 5, 1, 'left', 1], [0, 5, 1, 'center'], [2, 2, 1, 'center']];
+      return defs.map(function (d) {
+        return '<xf numFmtId="0" fontId="' + d[0] + '" fillId="' + d[1] + '" borderId="' + d[2] + '" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"' + (d[3] ? ' horizontal="' + d[3] + '"' : '') + (d[4] ? ' wrapText="1"' : '') + '/></xf>';
+      }).join('');
+    }() + '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+
+  function buildXlsx(m) {
+    var n = m.days.length;
+    // Sheet 1: roster
+    var r1 = [{ h: 24, c: [{ v: m.title, s: ST.title }] }, { c: [{ v: m.month + '. Day 9am-5pm, night 5pm-9am. Standard target ' + m.target + ' h per doctor, less 8 h per leave day.' }] }, { c: [] }];
+    r1.push({ h: 20, c: [{ v: 'Date', s: ST.head }, { v: 'Day', s: ST.head }, { v: 'Day senior', s: ST.headD }, { v: 'Day juniors', s: ST.headD }, { v: 'Night senior', s: ST.headN }, { v: 'Night juniors', s: ST.headN }] });
+    m.rows.forEach(function (r) {
+      var t = r.off ? ST.off : ST.text, w = r.off ? ST.wrapOff : ST.wrap;
+      r1.push({ h: Math.max(1, Math.ceil(Math.max(r.dJ.length, r.nJ.length) / 40)) * 15 + 3, c: [{ v: r.date, s: t }, { v: r.dow, s: t }, { v: r.dS, s: w }, { v: r.dJ, s: w }, { v: r.nS, s: w }, { v: r.nJ, s: w }] });
+    });
+    // Sheet 2: by doctor
+    var r2 = [{ h: 24, c: [{ v: 'By doctor - ' + m.month, s: ST.title }] }, { c: [{ v: 'D = day 9am-5pm (8 h), N = night 5pm-9am (16 h), 24h = 24 h duty, L = leave' }] }, { c: [] }];
+    var h1 = [{ v: 'Doctor', s: ST.head }, { v: 'Level', s: ST.head }], h2 = [{ v: '', s: ST.head }, { v: '', s: ST.head }];
+    m.days.forEach(function (d) { h1.push({ v: d.d, s: d.off ? ST.headOff : ST.head }); h2.push({ v: d.dow, s: d.off ? ST.headOff : ST.head }); });
+    h1.push({ v: 'Hours', s: ST.head }); h2.push({ v: '', s: ST.head });
+    r2.push({ c: h1 }); r2.push({ c: h2 });
+    m.doctors.forEach(function (doc) {
+      var c = [{ v: doc.name, s: ST.text }, { v: lvl(doc.role), s: ST.text }];
+      doc.grid.forEach(function (g, i) { c.push({ v: g || '', s: g === 'D' ? ST.gridD : (g === 'N' || g === '24h') ? ST.gridN : g === 'L' ? ST.warn : (m.days[i].off ? ST.gridOff : ST.grid) }); });
+      c.push({ v: doc.hours, s: ST.num }); r2.push({ c: c });
+    });
+    var cols2 = [18, 16]; for (var i = 0; i < n; i++) cols2.push(4.6); cols2.push(8);
+    // Sheet 3: hours
+    var r3 = [{ h: 24, c: [{ v: 'Hours check - ' + m.month, s: ST.title }] }, { c: [] }, { h: 20, c: ['Doctor', 'Level', 'Target (h)', 'Rostered (h)', 'Status', 'Day shifts', 'Nights'].map(function (t) { return { v: t, s: ST.head }; }) }];
+    m.doctors.forEach(function (d) {
+      var diff = d.hours - d.target;
+      r3.push({ c: [{ v: d.name, s: ST.text }, { v: lvl(d.role), s: ST.text }, { v: d.target, s: ST.num }, { v: d.hours, s: ST.num },
+        { v: diff === 0 ? 'On target' : (diff > 0 ? '+' : '') + diff + ' h', s: diff === 0 ? ST.ok : diff < 0 ? ST.warn : ST.bad }, { v: d.dayShifts, s: ST.num }, { v: d.nights, s: ST.num }] });
+    });
+    var od = m.offdays, hasH = od.hasHol;
+    var r4 = [{ h: 24, c: [{ v: 'Sunday and holiday duty - ' + m.month, s: ST.title }] }, { c: [{ v: 'Sundays: ' + (od.sundays.join(', ') || 'none') + (hasH ? '. Holidays: ' + od.hols.join(', ') : '') }] }, { c: [] },
+      { h: 20, c: ['Doctor', 'Level', 'Sunday mornings', 'Sunday nights'].concat(hasH ? ['Holiday mornings', 'Holiday nights'] : []).concat(['Total']).map(function (x) { return { v: x, s: ST.head }; }) }];
+    od.rows.forEach(function (d) {
+      var c = [{ v: d.name, s: ST.text }, { v: lvl(d.role), s: ST.text }, { v: d.sunD, s: ST.num }, { v: d.sunN, s: ST.num }];
+      if (hasH) c.push({ v: d.holD, s: ST.num }, { v: d.holN, s: ST.num });
+      c.push({ v: d.sunD + d.sunN + d.holD + d.holN, s: ST.num }); r4.push({ c: c });
+    });
+    var sheets = [
+      ['Roster', sheet(r1, [13, 7, 22, 40, 22, 40], { x: 0, y: 4 }, ['A1:F1', 'A2:F2'])],
+      ['By doctor', sheet(r2, cols2, { x: 2, y: 5 }, [])],
+      ['Hours', sheet(r3, [20, 16, 12, 13, 12, 12, 10], null, [])],
+      ['Sunday duty', sheet(r4, [22, 16, 16, 14, 16, 16, 10], null, [])]
+    ];
+    if (m.log && m.log.length) {
+      var r5 = [{ h: 24, c: [{ v: 'Changes after the roster was made - ' + m.month, s: ST.title }] }, { c: [] }, { h: 20, c: ['Date', 'Change'].map(function (x) { return { v: x, s: ST.head }; }) }];
+      m.log.forEach(function (x) { r5.push({ c: [{ v: x.when, s: ST.text }, { v: x.t, s: ST.text }] }); });
+      sheets.push(['Changes', sheet(r5, [12, 110], null, [])]);
+    }
+    var files = [];
+    files.push(['[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' + sheets.map(function (s, i) { return '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'; }).join('') + '</Types>']);
+    files.push(['_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>']);
+    files.push(['xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' + sheets.map(function (s, i) { return '<sheet name="' + s[0] + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>'; }).join('') + '</sheets></workbook>']);
+    files.push(['xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + sheets.map(function (s, i) { return '<Relationship Id="rId' + (i + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>'; }).join('') + '<Relationship Id="rId' + (sheets.length + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>']);
+    files.push(['xl/styles.xml', STYLES]);
+    sheets.forEach(function (s, i) { files.push(['xl/worksheets/sheet' + (i + 1) + '.xml', s[1]]); });
+    return zip(files);
+  }
+
+  /* ---------- zip (stored, no compression) ---------- */
+  var CRC = (function () { var t = []; for (var n = 0; n < 256; n++) { var c = n; for (var k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  function crc32(b) { var c = 0xFFFFFFFF; for (var i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+  function zip(files) {
+    var parts = [], central = [], offset = 0;
+    function u16(v) { return [v & 255, (v >>> 8) & 255]; }
+    function u32(v) { return [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255]; }
+    files.forEach(function (f) {
+      var name = enc.encode(f[0]), data = enc.encode(f[1]), crc = crc32(data);
+      var lh = [0x50, 0x4b, 3, 4].concat(u16(20), u16(0x0800), u16(0), u16(0), u16(0x21), u32(crc), u32(data.length), u32(data.length), u16(name.length), u16(0));
+      parts.push(new Uint8Array(lh), name, data);
+      central.push({ name: name, crc: crc, size: data.length, off: offset });
+      offset += lh.length + name.length + data.length;
+    });
+    var cdStart = offset, cdSize = 0;
+    central.forEach(function (c) {
+      var h = [0x50, 0x4b, 1, 2].concat(u16(20), u16(20), u16(0x0800), u16(0), u16(0), u16(0x21), u32(c.crc), u32(c.size), u32(c.size), u16(c.name.length), u16(0), u16(0), u16(0), u16(0), u32(0), u32(c.off));
+      parts.push(new Uint8Array(h), c.name); cdSize += h.length + c.name.length;
+    });
+    parts.push(new Uint8Array([0x50, 0x4b, 5, 6].concat(u16(0), u16(0), u16(central.length), u16(central.length), u32(cdSize), u32(cdStart), u16(0))));
+    var total = parts.reduce(function (a, p) { return a + p.length; }, 0), out = new Uint8Array(total), pos = 0;
+    parts.forEach(function (p) { out.set(p, pos); pos += p.length; });
+    return out;
+  }
+
+  /* ---------- pdf ---------- */
+  async function buildPdf(m, PDFLib) {
+    var rgb = PDFLib.rgb, doc = await PDFLib.PDFDocument.create();
+    var F = await doc.embedFont(PDFLib.StandardFonts.Helvetica), B = await doc.embedFont(PDFLib.StandardFonts.HelveticaBold);
+    var W = 842, H = 595, M = 28, LINE = 10.5, FS = 8.5;
+    var col = { ink: rgb(0.09, 0.13, 0.12), muted: rgb(0.36, 0.42, 0.4), line: rgb(0.75, 0.78, 0.77), green: rgb(0.06, 0.42, 0.36), white: rgb(1, 1, 1),
+      day: rgb(1, 0.95, 0.84), night: rgb(0.89, 0.91, 0.98), off: rgb(0.98, 0.9, 0.89), ok: rgb(0.87, 0.95, 0.91), warn: rgb(0.99, 0.93, 0.78), bad: rgb(0.95, 0.79, 0.77) };
+    var clean = function (s) { return String(s).replace(/[^\x20-\x7E\xA0-\xFF]/g, '?'); };
+    var page, y, pageNo = 0, pages = [];
+    function newPage(title) {
+      page = doc.addPage([W, H]); pages.push(page); pageNo++; y = H - M;
+      page.drawText(clean(title), { x: M, y: y - 14, size: 15, font: B, color: col.ink });
+      page.drawText(clean(m.month + '  |  Day 9am-5pm, Night 5pm-9am  |  Standard target ' + m.target + ' h, less 8 h per leave day'), { x: M, y: y - 29, size: 8.5, font: F, color: col.muted });
+      y -= 42;
+    }
+    function wrap(text, width, font) {
+      var names = clean(text).split(', '), lines = [], cur = '';
+      names.forEach(function (nm) {
+        var t = cur ? cur + ', ' + nm : nm;
+        if (cur && font.widthOfTextAtSize(t, FS) > width) { lines.push(cur + ','); cur = nm; } else cur = t;
+      });
+      lines.push(cur);
+      return lines;
+    }
+    function cell(x, top, w, h, fill, lines, o) {
+      o = o || {};
+      page.drawRectangle({ x: x, y: top - h, width: w, height: h, color: fill, borderColor: col.line, borderWidth: 0.5 });
+      var font = o.bold ? B : F, ty = top - 3 - FS;
+      lines.forEach(function (ln) {
+        var tw = font.widthOfTextAtSize(ln, o.size || FS), tx = o.align === 'center' ? x + (w - tw) / 2 : o.align === 'right' ? x + w - 4 - tw : x + 4;
+        page.drawText(ln, { x: tx, y: o.middle ? top - h / 2 - (o.size || FS) / 2 + 2 : ty, size: o.size || FS, font: font, color: o.color || col.ink });
+        ty -= LINE;
+      });
+    }
+    // roster table
+    var cw = [62, 36, 140, 224, 140, 0]; cw[5] = W - 2 * M - cw.slice(0, 5).reduce(function (a, b) { return a + b; }, 0);
+    function header() {
+      var x = M, hs = [['Date', col.green], ['Day', col.green], ['Day senior', col.day], ['Day juniors', col.day], ['Night senior', col.night], ['Night juniors', col.night]];
+      hs.forEach(function (h, i) { cell(x, y, cw[i], 16, h[1], [h[0]], { bold: true, align: 'center', color: i < 2 ? col.white : col.ink, middle: true }); x += cw[i]; });
+      y -= 16;
+    }
+    newPage(m.title); header();
+    m.rows.forEach(function (r) {
+      var cells = [r.date, r.dow, r.dS, r.dJ, r.nS, r.nJ].map(function (t, i) { return i < 2 ? [clean(t)] : wrap(t, cw[i] - 8, F); });
+      var h = Math.max.apply(null, cells.map(function (l) { return l.length; })) * LINE + 6;
+      if (y - h < M + 14) { newPage(m.title + ' (continued)'); header(); }
+      var x = M;
+      cells.forEach(function (lines, i) { cell(x, y, cw[i], h, r.off ? col.off : col.white, lines, {}); x += cw[i]; });
+      y -= h;
+    });
+    // by doctor grid
+    newPage('By doctor');
+    var n = m.days.length, nameW = 92, hrsW = 40, dw = (W - 2 * M - nameW - hrsW) / n;
+    var x0 = M;
+    cell(x0, y, nameW, 26, col.green, ['Doctor'], { bold: true, color: col.white, middle: true });
+    m.days.forEach(function (d, i) { cell(x0 + nameW + i * dw, y, dw, 26, d.off ? col.bad : col.green, [String(d.d), d.dow.slice(0, 1)], { bold: true, align: 'center', color: d.off ? col.ink : col.white, size: 7 }); });
+    cell(x0 + nameW + n * dw, y, hrsW, 26, col.green, ['Hours'], { bold: true, align: 'center', color: col.white, middle: true });
+    y -= 26;
+    m.doctors.forEach(function (d) {
+      cell(x0, y, nameW, 16, d.role === 'sr' ? col.ok : d.role === 'rs' ? col.night : col.white, [clean(d.name)], { middle: true, bold: d.role === 'sr' });
+      d.grid.forEach(function (g, i) { cell(x0 + nameW + i * dw, y, dw, 16, g === 'D' ? col.day : (g === 'N' || g === '24h') ? col.night : g === 'L' ? col.warn : (m.days[i].off ? col.off : col.white), [g || ''], { align: 'center', middle: true, bold: !!g, size: 7.5 }); });
+      cell(x0 + nameW + n * dw, y, hrsW, 16, col.white, [String(d.hours)], { align: 'center', middle: true });
+      y -= 16;
+    });
+    page.drawText('D = day 9am-5pm (8 h)    N = night 5pm-9am (16 h)    24h = 24 h duty    L = leave    Pink columns = Sundays and holidays    Green names = seniors    Blue names = senior residents', { x: M, y: y - 14, size: 8, font: F, color: col.muted });
+    y -= 40;
+    // hours table
+    var hw = [150, 100, 80, 90, 90, 80, 70], hx = (W - hw.reduce(function (a, b) { return a + b; }, 0)) / 2;
+    page.drawText('Hours check', { x: hx, y: y - 4, size: 12, font: B, color: col.ink }); y -= 14;
+    var xx = hx;
+    ['Doctor', 'Level', 'Target (h)', 'Rostered (h)', 'Status', 'Day shifts', 'Nights'].forEach(function (t, i) { cell(xx, y, hw[i], 16, col.green, [t], { bold: true, color: col.white, align: 'center', middle: true }); xx += hw[i]; });
+    y -= 16;
+    m.doctors.forEach(function (d) {
+      if (y - 16 < M + 14) { newPage('Hours check (continued)'); }
+      var diff = d.hours - d.target, st = diff === 0 ? 'On target' : (diff > 0 ? '+' : '') + diff + ' h';
+      var vals = [clean(d.name), lvl(d.role), String(d.target), String(d.hours), st, String(d.dayShifts), String(d.nights)];
+      xx = hx;
+      vals.forEach(function (t, i) { cell(xx, y, hw[i], 16, i === 4 ? (diff === 0 ? col.ok : diff < 0 ? col.warn : col.bad) : col.white, [t], { middle: true, align: i === 0 ? 'left' : 'center', bold: i === 4 }); xx += hw[i]; });
+      y -= 16;
+    });
+    newPage('Sunday and holiday duty');
+    var od2 = m.offdays, hasH2 = od2.hasHol;
+    page.drawText(clean('Sundays: ' + (od2.sundays.join(', ') || 'none') + (hasH2 ? '    Holidays: ' + od2.hols.join(', ') : '')), { x: M, y: y - 4, size: 9, font: F, color: col.muted }); y -= 20;
+    var ow = hasH2 ? [150, 100, 90, 90, 90, 90, 60] : [150, 100, 100, 100, 70], ox = (W - ow.reduce(function (a, b) { return a + b; }, 0)) / 2;
+    var oheads = ['Doctor', 'Level', 'Sunday mornings', 'Sunday nights'].concat(hasH2 ? ['Holiday mornings', 'Holiday nights'] : []).concat(['Total']);
+    xx = ox; oheads.forEach(function (t, i) { cell(xx, y, ow[i], 16, col.green, [t], { bold: true, color: col.white, align: 'center', middle: true }); xx += ow[i]; });
+    y -= 16;
+    od2.rows.forEach(function (d) {
+      if (y - 16 < M + 14) { newPage('Sunday and holiday duty (continued)'); }
+      var vals = [clean(d.name), lvl(d.role), String(d.sunD), String(d.sunN)].concat(hasH2 ? [String(d.holD), String(d.holN)] : []).concat([String(d.sunD + d.sunN + d.holD + d.holN)]);
+      xx = ox; vals.forEach(function (t, i) { cell(xx, y, ow[i], 16, d.role === 'sr' ? col.ok : d.role === 'rs' ? col.night : col.white, [t], { middle: true, align: i === 0 ? 'left' : 'center' }); xx += ow[i]; });
+      y -= 16;
+    });
+    pages.forEach(function (p, i) { p.drawText('Page ' + (i + 1) + ' of ' + pages.length, { x: W - M - 50, y: 14, size: 8, font: F, color: col.muted }); });
+    return await doc.save();
+  }
+
+  var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  var DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  function makeModel(cfg, cal, roster, ev) {
+    var nm = {}; cfg.docs.forEach(function (d) { nm[d.id] = d.name; });
+    var f = function (a) { return a.map(function (id) { return nm[id] || id; }).join(', '); };
+    var mon = MONTHS[cfg.month] + ' ' + cfg.year;
+    return {
+      title: 'ICU Duty Roster - ' + mon, month: mon, target: cal.target,
+      days: cal.days.map(function (x) { return { d: x.d, dow: DOW[x.dow], off: !x.working }; }),
+      rows: cal.days.map(function (x) {
+        var r = roster[x.d];
+        return { date: x.d + ' ' + MONTHS[cfg.month].slice(0, 3) + (x.hol ? ' (H)' : ''), dow: DOW[x.dow], off: !x.working, dS: f(r.D.sr), dJ: f(r.D.jr), nS: f(r.N.sr), nJ: f(r.N.jr) };
+      }),
+      offdays: {
+        hasHol: cal.days.some(function (x) { return x.hol && !x.sun; }),
+        sundays: cal.days.filter(function (x) { return x.sun; }).map(function (x) { return x.d; }),
+        hols: cal.days.filter(function (x) { return x.hol && !x.sun; }).map(function (x) { return x.d; }),
+        rows: ['sr', 'rs', 'jr'].reduce(function (a, g) {
+          return a.concat(cfg.docs.filter(function (d) { return d.role === g; }).map(function (d) { var s = ev.byDoc[d.id]; return { name: d.name, role: d.role, sunD: s.sunD, sunN: s.sunN, holD: s.holD, holN: s.holN }; }));
+        }, [])
+      },
+      doctors: cfg.docs.map(function (d) {
+        var s = ev.byDoc[d.id], g = s.w.slice(1, cal.n + 1);
+        (cfg.requests || []).forEach(function (r) {
+          if (r.leave && r.doc === d.id) for (var k = Math.max(1, r.from); k <= Math.min(cal.n, r.to); k++) if (!g[k - 1]) g[k - 1] = 'L';
+        });
+        s.f24.forEach(function (k) { g[k - 1] = '24h'; });
+        return { name: d.name, role: d.role, target: s.target, hours: s.hours, dayShifts: s.days, nights: s.nights, grid: g };
+      })
+    };
+  }
+  var api = { buildXlsx: buildXlsx, buildPdf: buildPdf, makeModel: makeModel };
+  if (typeof module !== 'undefined') module.exports = api; else root.RosterExport = api;
+})(this);
+
+</script>
+<script>
+(function () {
+  var KEY = 'icu-roster-v1';
+  var MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+  var DOW = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  var $ = function (s) { return document.querySelector(s); };
+  var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+
+  function defaults() {
+    var docs = [];
+    for (var i = 1; i <= 3; i++) docs.push({ id: 'S' + i, name: 'Senior ' + i, role: 'sr' });
+    for (var r = 1; r <= 3; r++) docs.push({ id: 'R' + r, name: 'Senior resident ' + r, role: 'rs' });
+    for (var j = 1; j <= 6; j++) docs.push({ id: 'J' + j, name: 'Junior ' + j, role: 'jr' });
+    return { nextId: 100, ym: '2026-12', holidays: [], sample: true, docs: docs, roster: null,
+      requests: [{ doc: 'J1', from: 3, to: 5, shift: 'both' }, { doc: 'S2', from: 10, to: 10, shift: 'N' }, { doc: 'J4', from: 20, to: 22, shift: 'N' }],
+      opts: { srDay: 1, jrDay: 2, srNight: 1, jrNight: 2, maxJrDay: 6, maxJrNight: 3, seniorOT: 0, maxNights: 2, maxConsec: 6, maxSrNights: 7, maxSrDay: 2, jrNoSr: 3, rsNoSr: 1, srNoB2B: true } };
+  }
+  var S;
+  try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) { S = null; }
+  if (!S || !S.docs || !S.opts) S = defaults();
+  function norm() {
+  if (S.opts.maxSrNights === undefined) { S.opts.maxSrNights = 7; S.roster = null; }
+  if (S.opts.maxSrDay === undefined) { S.opts.maxSrDay = 2; S.roster = null; }
+  if (S.opts.jrNoSr === undefined) { S.opts.jrNoSr = 3; S.roster = null; }
+  if (S.opts.rsNoSr === undefined) { S.opts.rsNoSr = 1; S.roster = null; }
+  if (S.opts.srNoB2B === undefined) { S.opts.srNoB2B = true; S.roster = null; }
+  if (!S.nextId) S.nextId = 100;
+  if (S.lockTo == null) S.lockTo = 0;
+  if (!S.log) S.log = [];
+  }
+  norm();
+  var panel = null;
+  var saveT;
+  function save() { clearTimeout(saveT); saveT = setTimeout(function () { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} try { if (window.ICU && window.ICU.onSave) window.ICU.onSave(S); } catch (e) {} }, 200); }
+
+  function cfg() {
+    var p = S.ym.split('-');
+    return { year: +p[0], month: +p[1] - 1, holidays: S.holidays, docs: S.docs, requests: S.requests, opts: S.opts };
+  }
+  function nameOf(id) { for (var i = 0; i < S.docs.length; i++) if (S.docs[i].id === id) return S.docs[i].name; return id; }
+  function roleOf(id) { for (var i = 0; i < S.docs.length; i++) if (S.docs[i].id === id) return S.docs[i].role; return 'jr'; }
+
+  var LEVEL = { sr: 'Senior', rs: 'Senior resident', jr: 'Junior' };
+  function parseDays(str, n) {
+    var out = {};
+    String(str).split(/[\s,;]+/).forEach(function (tok) {
+      var m = tok.match(/^(\d{1,2})(?:\s*[-–]\s*(\d{1,2}))?$/); if (!m) return;
+      var a = +m[1], b = m[2] ? +m[2] : a; if (b < a) { var x = a; a = b; b = x; }
+      for (var d = Math.max(1, a); d <= Math.min(n, b); d++) out[d] = 1;
+    });
+    return Object.keys(out).map(Number).sort(function (a, b) { return a - b; });
+  }
+  function dayRanges(days) {
+    var out = [], i = 0;
+    while (i < days.length) { var j = i; while (j + 1 < days.length && days[j + 1] === days[j] + 1) j++; out.push([days[i], days[j]]); i = j + 1; }
+    return out;
+  }
+  function daysLabel(days) { return dayRanges(days).map(function (r) { return r[0] === r[1] ? r[0] : r[0] + '–' + r[1]; }).join(', '); }
+  var LEVELS = { sr: 'Seniors', rs: 'Senior residents', jr: 'Juniors' };
+  function fillDocSelect() {
+    var sel = $('#rqDoc'), v = sel.value;
+    sel.innerHTML = S.docs.map(function (d) { return '<option value="' + d.id + '">' + esc(d.name) + '</option>'; }).join('');
+    if (v) sel.value = v;
+  }
+
+  /* ---- setup panels ---- */
+  function buildSetup() {
+    $('#month').value = S.ym;
+    $('#holidays').value = S.holidays.join(', ');
+    $('#o_maxSrNights').value = S.opts.maxSrNights;
+    var h = '<div class="scroll"><table class="dtab"><thead><tr><th>Name</th><th>Group</th><th>Extra hours</th><th>Nights this month</th><th>Nights together</th><th>24 h duty OK</th><th>Morning after night OK</th><th></th></tr></thead><tbody>';
+    [['sr', 'Seniors'], ['rs', 'Senior residents (junior group, cover nights when no senior)'], ['jr', 'Juniors']].forEach(function (g) {
+      var list = S.docs.filter(function (d) { return d.role === g[0]; });
+      h += '<tr class="grp"><td colspan="8">' + g[1] + ' · ' + list.length + '<button type="button" class="mini" data-adddoc="' + g[0] + '">+ Add</button></td></tr>';
+      list.forEach(function (d) {
+        h += '<tr><td><input type="text" data-name="' + d.id + '" value="' + esc(d.name) + '" aria-label="Name"></td>' +
+          '<td><select data-group="' + d.id + '" aria-label="Group">' + ['sr', 'rs', 'jr'].map(function (k) { return '<option value="' + k + '"' + (d.role === k ? ' selected' : '') + '>' + LEVEL[k] + '</option>'; }).join('') + '</select></td>' +
+          '<td><input type="number" min="0" step="8" data-extra="' + d.id + '" value="' + (d.extraH || '') + '" placeholder="0" aria-label="Extra hours"></td>' +
+          '<td><input type="number" min="0" max="31" data-nset="' + d.id + '" value="' + (d.nightsSet == null ? '' : d.nightsSet) + '" placeholder="auto" aria-label="Nights this month"></td>' +
+          '<td><input type="number" min="1" max="7" data-nrun="' + d.id + '" value="' + (d.nightRun || '') + '" placeholder="auto" aria-label="Nights together"></td>' +
+          '<td style="text-align:center"><input type="checkbox" data-c24="' + d.id + '"' + (d.can24 ? ' checked' : '') + ' aria-label="24 hour duty allowed"></td>' +
+          '<td style="text-align:center"><input type="checkbox" data-dan="' + d.id + '"' + (d.dayAfterNight ? ' checked' : '') + ' aria-label="Morning duty after a night allowed"></td>' +
+          '<td><button type="button" class="del" data-deldoc="' + d.id + '" aria-label="Remove doctor">×</button></td></tr>';
+      });
+    });
+    $('#docs').innerHTML = h + '</tbody></table></div><p class="hint">Extra hours are added to that doctor\'s target (use multiples of 8). Nights this month fixes that doctor\'s number of nights exactly. Leave it empty for automatic. Nights together is the longest run of nights in a row that doctor wants, for example 3 or 4. The roster tries to place their nights in blocks of that length and tells you if it cannot. 24 h duty OK lets the roster give that doctor a morning and a night on the same date (9am to 9am) when it helps. Morning after night OK lets the roster give that doctor a morning straight after a night, only as a last resort when nothing else completes the roster. Press Generate roster after changing doctors.</p>';
+    var R = [['srDay', 'Seniors per day shift'], ['jrDay', 'Juniors per day shift'], ['srNight', 'Seniors per night'], ['jrNight', 'Juniors per night'], ['jrNoSr', 'Juniors on night with no senior'], ['rsNoSr', 'Senior residents on a shift with no senior'],
+      ['maxSrDay', 'Max seniors, day'], ['maxJrDay', 'Max juniors, day'], ['maxJrNight', 'Max juniors, night'], ['maxNights', 'Max nights in a row'], ['maxConsec', 'Max days in a row'], ['seniorOT', 'Senior extra hours allowed']];
+    $('#rules').innerHTML = R.map(function (r) { return '<label for="o_' + r[0] + '">' + r[1] + '<input id="o_' + r[0] + '" data-opt="' + r[0] + '" type="number" min="0" step="' + (r[0] === 'seniorOT' ? 8 : 1) + '" value="' + S.opts[r[0]] + '"></label>'; }).join('') + '<label class="chk" for="o_srNoB2B"><input type="checkbox" id="o_srNoB2B" data-optbool="srNoB2B"' + (S.opts.srNoB2B ? ' checked' : '') + '> Seniors never do two nights in a row (a doctor\'s own Nights together setting overrides this)</label>';
+    fillDocSelect();
+  }
+
+  /* ---- render ---- */
+  function render() {
+    var c = cfg(), cal = Solver.calendar(c.year, c.month, c.holidays);
+    if (S.roster && S.roster.length !== cal.n + 1) S.roster = null;
+    $('#sampleBanner').hidden = !S.sample;
+    S.lockTo = Math.max(0, Math.min(cal.n, S.lockTo | 0));
+    $('#lockTo').max = cal.n; $('#lockTo').value = S.lockTo;
+    var now = new Date(); $('#lockToday').hidden = !(now.getFullYear() === c.year && now.getMonth() === c.month && now.getDate() > 1);
+    $('#gen').textContent = S.lockTo > 0 && S.roster ? 'Re-plan days after lock' : 'Generate roster';
+    renderLog();
+    $('#rqFrom').max = $('#rqTo').max = cal.n;
+
+    var o = S.opts, srNeed = cal.n * (o.srDay * 8 + o.srNight * 16);
+    var tg = Solver.targets(c, cal), srHave = 0;
+    S.docs.forEach(function (d) { if (d.role === 'sr') srHave += tg[d.id] + o.seniorOT; });
+    var short = Math.max(0, srNeed - srHave);
+    var tiles = '<div class="tile"><span>' + MONTHS[c.month] + ' ' + c.year + '</span><b>' + cal.working + ' working days</b><small>' + cal.n + ' days, minus ' + (cal.n - cal.working) + ' Sundays and holidays</small></div>' +
+      '<div class="tile"><span>Hours per doctor</span><b>' + cal.target + ' h</b><small>8 h × ' + cal.working + ' days, less 8 h per leave day</small></div>' +
+      '<div class="tile' + (short ? ' alert' : '') + '"><span>Senior cover</span><b>' + (short ? short + ' h short' : 'Fully covered') + '</b><small>Needed ' + srNeed + ' h, seniors can give ' + srHave + ' h</small></div>';
+    $('#tiles').innerHTML = tiles;
+
+    $('#reqs').innerHTML = S.requests.length ? S.requests.map(function (r, i) {
+      var sh = r.shift === 'both' ? 'day and night' : r.shift === 'D' ? 'day shift' : 'night shift';
+      var rng = r.from === r.to ? 'day ' + r.from : 'days ' + r.from + '–' + r.to, what = ' · no ' + sh;
+      if (r.leave) {
+        var wd = 0; for (var q = Math.max(1, r.from); q <= Math.min(cal.n, r.to); q++) if (cal.days[q - 1].working) wd++;
+        what = ' · leave · −' + wd * 8 + ' h';
+      }
+      if (r.must) { rng = (r.days.length === 1 ? 'day ' : 'days ') + daysLabel(r.days); what = ' · must do ' + (r.shift === 'DN' ? (r.days.length > 1 ? '24 h duties' : '24 h duty') : (r.shift === 'N' ? 'night' : 'day shift') + (r.days.length > 1 ? 's' : '')); }
+      return '<div class="req"><span><b>' + esc(nameOf(r.doc)) + '</b> · ' + rng + what + '</span><button type="button" data-delreq="' + i + '" aria-label="Remove request">×</button></div>';
+    }).join('') : '<span class="hint">No requests yet.</span>';
+
+    if (!S.roster) {
+      panel = null; renderPanel(); $('#fixGaps').textContent = 'Fix request clashes';
+      $('#alerts').innerHTML = '';
+      $('#grid').innerHTML = '<tbody><tr><td class="hint" style="padding:18px">Press Generate roster to fill the month.</td></tr></tbody>';
+      $('#hours').innerHTML = ''; $('#off').innerHTML = ''; $('#offDays').innerHTML = ''; $('#offHint').textContent = 'Press Generate roster to see who covers Sundays and holidays.';
+      return;
+    }
+    var ev = Solver.evaluate(c, cal, S.roster);
+    var pin = {};
+    c.requests.forEach(function (r) { if (r.must) (r.days || []).forEach(function (dd) { (r.shift === 'DN' ? ['D', 'N'] : [r.shift]).forEach(function (s0) { pin[r.doc + '|' + dd + '|' + s0] = 1; }); }); });
+    var bad = {};
+    ev.issues.forEach(function (x) { bad[x.doc + '|' + x.d] = 1; });
+    var nClash = ev.issues.filter(function (x) { return x.req; }).length;
+    $('#fixGaps').textContent = 'Fix request clashes' + (nClash ? ' (' + nClash + ')' : '');
+
+    var u = ev.uncovered, msgs = [];
+    if (u.srD + u.srN) msgs.push((u.srD + u.srN) + ' senior seat(s) empty: ' + u.srN + ' night, ' + u.srD + ' day. Seniors have no hours left.');
+    if (u.jrD + u.jrN) msgs.push((u.jrD + u.jrN) + ' junior seat(s) empty: ' + u.jrN + ' night, ' + u.jrD + ' day.');
+    if (u.rsN + u.rsD) msgs.push((u.rsN + u.rsD) + ' shift(s) have no senior and no senior resident (' + u.rsN + ' night, ' + u.rsD + ' day).');
+    var seen = {};
+    ev.issues.forEach(function (x) { var m = nameOf(x.doc) + ': ' + x.msg; if (!seen[m]) { seen[m] = 1; msgs.push(m); } });
+    S.docs.forEach(function (d) {
+      var diff = ev.byDoc[d.id].hours - ev.byDoc[d.id].target;
+      if (diff) msgs.push(nameOf(d.id) + ' is ' + Math.abs(diff) + ' h ' + (diff < 0 ? 'under' : 'over') + ' target.');
+      var nb = ev.byDoc[d.id];
+      if (nb.f24.length) msgs.push(nameOf(d.id) + ' has 24 h duty (9am to 9am) on day ' + nb.f24.join(', ') + '.');
+      if (nb.dan.length) msgs.push(nameOf(d.id) + ' has a morning duty straight after a night on day ' + nb.dan.join(', ') + ' (allowed for them, used as a last resort).');
+      if (nb.nightsWanted != null && nb.nights !== nb.nightsWanted) msgs.push(nameOf(d.id) + ' has ' + nb.nights + ' night(s), you asked for ' + nb.nightsWanted + '.');
+      if (d.nightRun >= 2 && nb.nights) {
+        var bk = d.nightRun, badRuns = nb.runs.filter(function (r) { return r !== bk; }).length;
+        if (badRuns > (nb.nights % bk ? 1 : 0)) msgs.push(nameOf(d.id) + ' asked for nights in blocks of ' + bk + '. The roster has blocks of ' + nb.runs.join(', ') + '.');
+      }
+    });
+    $('#alerts').innerHTML = msgs.length ? '<div class="notice' + (ev.issues.length || (u.jrD + u.jrN) || (u.rsN + u.rsD) ? ' bad' : '') + '"><ul>' + msgs.map(function (m) { return '<li>' + esc(m) + '</li>'; }).join('') + '</ul></div>' : '<div class="notice" style="background:var(--ok-bg);color:var(--ok)">Every seat is filled and every doctor is on target.</div>';
+
+    var head = '<thead><tr><th rowspan="2">Date</th><th class="d" colspan="2">Day 9am–5pm</th><th class="n" colspan="2">Night 5pm–9am</th></tr><tr><th class="d">Senior</th><th class="d">Juniors</th><th class="n">Senior</th><th class="n">Juniors</th></tr></thead>';
+    var body = '<tbody>';
+    cal.days.forEach(function (day) {
+      var d = day.d, rd = S.roster[d];
+      var onToday = {};
+      ['D', 'N'].forEach(function (sh) { rd[sh].sr.concat(rd[sh].jr).forEach(function (id) { onToday[id] = (onToday[id] || 0) + 1; }); });
+      body += '<tr class="' + (day.sun || day.hol ? 'off' : '') + (d <= S.lockTo ? ' locked' : '') + '"><td class="date">' + (d < 10 ? '&nbsp;' : '') + d + ' ' + DOW[day.dow] + (day.hol ? ' H' : '') + '</td>';
+      ['D', 'N'].forEach(function (sh) {
+        ['sr', 'jr'].forEach(function (role) {
+          var need = role === 'sr' ? (sh === 'D' ? S.opts.srDay : S.opts.srNight) : (sh === 'D' ? S.opts.jrDay : (rd.N.sr.length < S.opts.srNight ? Math.max(S.opts.jrNight, S.opts.jrNoSr) : S.opts.jrNight));
+          var ids = rd[sh][role], h = '<div class="cellbox">';
+          ids.forEach(function (id) { h += '<button type="button" class="chip ' + roleOf(id) + (pin[id + '|' + d + '|' + sh] ? ' pin' : '') + (bad[id + '|' + d] ? ' bad' : '') + '" data-chip="' + d + '|' + sh + '|' + role + '|' + id + '"' + (d <= S.lockTo ? ' disabled title="Locked"' : ' title="Change this duty"') + '>' + esc(nameOf(id)) + (rd.D.sr.concat(rd.D.jr).indexOf(id) >= 0 && rd.N.sr.concat(rd.N.jr).indexOf(id) >= 0 ? ' <small>24h</small>' : '') + '</button>'; });
+          if (role === 'jr' && rd[sh].sr.length < (sh === 'D' ? S.opts.srDay : S.opts.srNight) && S.opts.rsNoSr > 0 && S.docs.some(function (x) { return x.role === 'rs'; })) {
+            var haveRs = ids.filter(function (id) { return roleOf(id) === 'rs'; }).length;
+            if (haveRs < S.opts.rsNoSr) h += '<span class="gap">Need senior resident</span>';
+          }
+          for (var k = ids.length; k < need; k++) h += '<span class="gap">Need ' + (role === 'sr' ? 'senior' : 'junior') + '</span>';
+          var opts = S.docs.filter(function (x) { return (role === 'sr' ? x.role === 'sr' : x.role !== 'sr') && (!onToday[x.id] || (x.can24 && onToday[x.id] === 1 && rd[sh].sr.indexOf(x.id) < 0 && rd[sh].jr.indexOf(x.id) < 0)); }).map(function (x) {
+            var rq = c.requests.filter(function (r) { return !r.must && r.doc === x.id && d >= r.from && d <= r.to && (r.shift === 'both' || r.shift === sh); })[0];
+            return '<option value="' + x.id + '"' + (rq ? ' disabled' : '') + '>' + esc(x.name) + (x.role === 'rs' ? ' (SR)' : '') + (rq ? (rq.leave ? ' (leave)' : ' (off)') : '') + '</option>';
+          }).join('');
+          if (d > S.lockTo) h += '<select class="add" data-add="' + d + '|' + sh + '|' + role + '" aria-label="Add ' + (role === 'sr' ? 'senior' : 'junior') + '"><option value="">+</option>' + opts + '</select>';
+          h += '</div>';
+          body += '<td class="cell">' + h + '</td>';
+        });
+      });
+      body += '</tr>';
+    });
+    $('#grid').innerHTML = head + body + '</tbody>';
+
+    var hh = '<thead><tr><th>Doctor</th><th>Level</th><th style="text-align:right">Target</th><th style="text-align:right">Rostered</th><th>Status</th><th style="text-align:right">Day shifts</th><th style="text-align:right">Nights</th></tr></thead><tbody>';
+    S.docs.forEach(function (d) {
+      var s = ev.byDoc[d.id], diff = s.hours - s.target, onLeave = c.requests.some(function (r) { return r.leave && r.doc === d.id; });
+      var pill = diff === 0 ? '<span class="pill ok">On target</span>' : '<span class="pill ' + (diff < 0 ? 'warn' : 'bad') + '">' + (diff > 0 ? '+' : '') + diff + ' h</span>';
+      hh += '<tr><td>' + esc(d.name) + '</td><td>' + LEVEL[d.role] + '</td><td class="num">' + s.target + (onLeave ? ' <span class="hint">(leave)</span>' : '') + (d.extraH ? ' <span class="hint">(+' + d.extraH + ' extra)</span>' : '') + '</td><td class="num">' + s.hours + '</td><td>' + pill + '</td><td class="num">' + s.days + '</td><td class="num">' + s.nights + (s.nightsWanted != null ? ' <span class="hint">(set ' + s.nightsWanted + ')</span>' : '') + '</td></tr>';
+    });
+    $('#hours').innerHTML = hh + '</tbody>';
+
+    var sundays = cal.days.filter(function (x) { return x.sun; }), hols = cal.days.filter(function (x) { return x.hol && !x.sun; });
+    $('#offHint').textContent = 'Sundays: ' + (sundays.map(function (x) { return x.d; }).join(', ') || 'none') + (hols.length ? '. Holidays: ' + hols.map(function (x) { return x.d; }).join(', ') : '') + '. Shifts are shared as evenly as possible within each group.';
+    var oh = '<thead><tr><th>Doctor</th><th>Level</th><th style="text-align:right">Sunday mornings</th><th style="text-align:right">Sunday nights</th>' + (hols.length ? '<th style="text-align:right">Holiday mornings</th><th style="text-align:right">Holiday nights</th>' : '') + '<th style="text-align:right">Total</th></tr></thead><tbody>';
+    ['sr', 'rs', 'jr'].forEach(function (g) {
+      var list = S.docs.filter(function (d) { return d.role === g; }); if (!list.length) return;
+      var rg = function (k) { var a = list.map(function (d) { return ev.byDoc[d.id][k]; }); return Math.min.apply(null, a) + '–' + Math.max.apply(null, a); };
+      oh += '<tr class="grp"><td colspan="' + (hols.length ? 7 : 5) + '">' + LEVELS[g] + ' · Sunday mornings ' + rg('sunD') + ', nights ' + rg('sunN') + ' per doctor</td></tr>';
+      list.forEach(function (d) {
+        var s = ev.byDoc[d.id];
+        oh += '<tr><td>' + esc(d.name) + '</td><td>' + LEVEL[d.role] + '</td><td class="num">' + s.sunD + '</td><td class="num">' + s.sunN + '</td>' + (hols.length ? '<td class="num">' + s.holD + '</td><td class="num">' + s.holN + '</td>' : '') + '<td class="num">' + (s.sunD + s.sunN + s.holD + s.holN) + '</td></tr>';
+      });
+    });
+    $('#off').innerHTML = oh + '</tbody>';
+    var nm = function (slot) { return slot.sr.map(function (id) { return '<b>' + esc(nameOf(id)) + '</b>'; }).concat(slot.jr.map(function (id) { return esc(nameOf(id)); })).join(', ') || '<span class="gap">nobody</span>'; };
+    var od = '<thead><tr><th>Date</th><th class="d">Morning</th><th class="n">Night</th></tr></thead><tbody>';
+    cal.days.filter(function (x) { return !x.working; }).forEach(function (x) {
+      od += '<tr><td class="date">' + x.d + ' ' + DOW[x.dow] + (x.hol ? ' (holiday)' : '') + '</td><td>' + nm(S.roster[x.d].D) + '</td><td>' + nm(S.roster[x.d].N) + '</td></tr>';
+    });
+    $('#offDays').innerHTML = od + '</tbody>';
+    renderPanel();
+  }
+
+  /* ---- actions ---- */
+  function generate() {
+    var b = $('#gen'); b.disabled = true; b.textContent = 'Working…';
+    setTimeout(function () {
+      var c = cfg(), cal = Solver.calendar(c.year, c.month, c.holidays);
+      if (S.lockTo > 0 && S.roster) {   // days already done stay; only the rest of the month is planned again
+        var r = Solver.replan(c, S.roster, S.lockTo, 250);
+        panel = { type: 'prop', kind: 'replan', title: 'Re-plan days ' + Math.min(cal.n, S.lockTo + 1) + '–' + cal.n, roster: r.roster, changes: r.changes, left: [],
+          before: Solver.evaluate(c, cal, S.roster).issues.length, after: r.ev.issues.length };
+      } else {
+        var g = Solver.generate(c, 400);
+        S.roster = g.roster; S.log = []; panel = null; save();
+      }
+      b.disabled = false; render();
+      if (panel) $('#chg').scrollIntoView({ block: 'nearest' });
+    }, 30);
+  }
+  /* ---- mid-month changes: replacement, swap, request clashes, re-plan ---- */
+  function dlab(d) { return d + ' ' + MONTHS[cfg().month].slice(0, 3); }
+  function shName(sh) { return sh === 'N' ? 'night' : 'morning'; }
+  function addLog(text) { S.log.push({ when: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }), t: text }); }
+  function addOffReq(doc, d, sh) {
+    var dup = S.requests.some(function (r) { return !r.must && !r.leave && r.doc === doc && r.from <= d && r.to >= d && (r.shift === 'both' || r.shift === sh); });
+    if (!dup) S.requests.push({ doc: doc, from: d, to: d, shift: sh });
+  }
+  function renderLog() {
+    $('#log').innerHTML = S.log.length ? '<ol>' + S.log.map(function (x) { return '<li><span class="hint">' + esc(x.when) + '</span> · ' + esc(x.t) + '</li>'; }).join('') + '</ol>' : '<span class="hint">No changes yet.</span>';
+    $('#clearLog').hidden = !S.log.length;
+  }
+  function pills(flags) { return flags.map(function (f) { return '<span class="pill warn">' + esc(f) + '</span>'; }).join(' '); }
+  function renderPanel() {
+    var el = $('#chg');
+    if (!panel || !S.roster) { el.hidden = true; el.innerHTML = ''; return; }
+    var c = cfg(), cal = Solver.calendar(c.year, c.month, c.holidays), h = '';
+    if (panel.type === 'chip') {
+      var d = panel.d, sh = panel.sh, nm = esc(nameOf(panel.id));
+      h += '<div class="phead"><span><b>' + nm + '</b> · ' + dlab(d) + ' ' + DOW[cal.days[d - 1].dow] + ' · ' + (sh === 'N' ? 'night 5pm–9am' : 'morning 9am–5pm') + '</span><button type="button" data-pclose aria-label="Close">×</button></div>';
+      h += '<div class="row"><button type="button" class="btn ghost' + (panel.mode === 'rep' ? ' on' : '') + '" data-pmode="rep">Find replacement</button><button type="button" class="btn ghost' + (panel.mode === 'swap' ? ' on' : '') + '" data-pmode="swap">Swap duty</button><button type="button" class="btn ghost" data-pmode="rm">Just remove</button></div>';
+      h += '<label class="chk"><input type="checkbox" id="chgRec"' + (panel.rec ? ' checked' : '') + '> Also note that ' + nm + ' cannot do this ' + shName(sh) + ' (so they are not suggested for it again)</label>';
+      if (panel.mode === 'rep') {
+        var tr = Solver.cloneRoster(S.roster), l = tr[d][sh][panel.role]; l.splice(l.indexOf(panel.id), 1);
+        var cl = Solver.candidates(c, cal, tr, d, sh, panel.role, panel.id, S.lockTo).filter(function (x) { return !x.hasDrop; }).slice(0, 14), first = true;
+        h += '<p class="hint">Best first. Hours show what each doctor would have after taking this duty.' + (panel.role === 'sr' ? ' A senior resident can cover a senior duty: the shift then runs with juniors and the senior resident, no senior.' : '') + '</p>';
+        h += cl.map(function (x) {
+          var best = x.ok && first; if (x.ok) first = false;
+          return '<div class="cand' + (x.ok ? '' : ' no') + '"><span class="grow"><b>' + esc(nameOf(x.id)) + '</b> <span class="hint">' + LEVEL[roleOf(x.id)] + '</span> ' + (best ? '<span class="pill ok">Best fit</span> ' : '') + pills(x.flags) + (x.drops ? '<br><span class="hint">Also takes off ' + esc(x.drops.map(function (z) { return shName(z.sh) + ' ' + dlab(z.d); }).join(' and ')) + ', which stays covered without them, so their hours stay within the target.</span>' : '') + (x.slots ? '<br><span class="hint">Moves over from ' + esc(x.slots.map(function (z) { return shName(z.sh) + ' ' + dlab(z.d); }).join(' and ')) + ', where ' + (x.slots.length > 1 ? 'those shifts keep' : 'that shift keeps') + ' a senior and the juniors without her/him.</span>' : '') + (x.ok ? '' : '<br><span class="hint">Not possible: ' + esc(x.why) + '</span>') + '</span><span class="hint">' + x.hoursBefore + ' → ' + x.hoursAfter + ' h, target ' + x.target + '</span><button type="button" class="btn" data-use="' + x.id + '"' + (x.drops ? ' data-drop="' + x.drops.map(function (z) { return z.d + '-' + z.sh; }).join(',') + '"' : '') + (x.slots ? ' data-mv="' + x.slots.map(function (z) { return z.d + '-' + z.sh; }).join(',') + '"' : '') + (x.ok ? '' : ' disabled') + '>Use</button></div>';
+        }).join('') || '<span class="hint">Nobody of this level is available.</span>';
+      } else if (panel.mode === 'swap') {
+        var sw = panel.opts = Solver.swaps(c, cal, S.roster, panel.id, d, sh, S.lockTo);
+        var sl = function (a) { return a.map(function (x) { return shName(x.sh) + ' ' + dlab(x.d); }).join(' and '); };
+        var kl = { N2D: 'Night for two mornings', D2N: 'Two mornings for a night' };
+        h += '<p class="hint">Swaps that break no rule, closest dates first. Hours stay equal for both doctors. A senior resident can swap with a senior (the shift then runs with juniors only).</p>';
+        h += sw.map(function (x, i) {
+          return '<div class="cand"><span class="grow"><b>' + nm + '</b> gives <b>' + esc(sl(x.give)) + '</b> and takes <b>' + esc(nameOf(x.other)) + '</b>\'s <b>' + esc(sl(x.take)) + '</b> ' + (kl[x.kind] ? '<span class="pill ok">' + kl[x.kind] + '</span> ' : '') + pills(x.flags.filter(function (f, k, arr) { return arr.indexOf(f) === k; })) + '</span><button type="button" class="btn" data-swap="' + i + '">Swap</button></div>';
+        }).join('') || '<span class="hint">No clean swap found. Try Find replacement.</span>';
+      }
+    } else {
+      h += '<div class="phead"><b>' + esc(panel.title) + '</b><button type="button" data-pclose aria-label="Close">×</button></div>';
+      if (panel.kind === 'fix') {
+        h += panel.changes.map(function (x) { return '<div class="cand"><span class="grow">' + dlab(x.d) + ' ' + shName(x.sh) + ': <b>' + esc(nameOf(x.from)) + '</b> → <b>' + esc(nameOf(x.to)) + '</b></span></div>'; }).join('');
+        h += panel.left.map(function (x) { return '<div class="cand no"><span class="grow">' + dlab(x.d) + ' ' + shName(x.sh) + ': ' + esc(nameOf(x.doc)) + ' stays, ' + esc(x.why) + '. Use Find replacement on that name.</span></div>'; }).join('');
+        if (!panel.changes.length && !panel.left.length) h += '<span class="hint">No duty clashes with a request or leave.</span>';
+      } else {
+        h += '<p class="hint">Days up to ' + S.lockTo + ' stay exactly as they are. This is the plan for the rest of the month, kept as close to the present roster as possible. Rule problems: ' + panel.before + ' now, ' + panel.after + ' after.</p>';
+        h += panel.changes.map(function (x) { return '<div class="cand"><span class="grow">' + dlab(x.d) + ' ' + shName(x.sh) + ': ' + (x.removed.length ? '<b>' + esc(x.removed.map(nameOf).join(', ')) + '</b> out' : '') + (x.removed.length && x.added.length ? ', ' : '') + (x.added.length ? '<b>' + esc(x.added.map(nameOf).join(', ')) + '</b> in' : '') + '</span></div>'; }).join('') || '<span class="hint">No change needed.</span>';
+      }
+      if (panel.changes.length) h += '<div class="row"><button type="button" class="btn" data-paccept>Accept all (' + panel.changes.length + ')</button><button type="button" class="btn ghost" data-pclose>Discard</button></div>';
+    }
+    el.innerHTML = h; el.hidden = false;
+  }
+  function closePanel() { panel = null; render(); }
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest('[data-chip],[data-use],[data-swap],[data-pclose],[data-pmode],[data-paccept],#clearLog,#fixGaps,#lockToday'); if (!t || !S.roster && t.id !== 'lockToday') return;
+    var c = cfg(), cal = Solver.calendar(c.year, c.month, c.holidays);
+    if (t.dataset.chip) {
+      var p = t.dataset.chip.split('|');
+      panel = { type: 'chip', d: +p[0], sh: p[1], role: p[2], id: p[3], mode: 'rep', rec: true };
+      render(); $('#chg').scrollIntoView({ block: 'nearest' });
+    } else if (t.dataset.pmode) {
+      if (!panel) return;
+      if (t.dataset.pmode === 'rm') {
+        var q = S.roster[panel.d][panel.sh][panel.role], i = q.indexOf(panel.id); if (i >= 0) q.splice(i, 1);
+        if (panel.rec) addOffReq(panel.id, panel.d, panel.sh);
+        addLog(dlab(panel.d) + ' ' + shName(panel.sh) + ': ' + nameOf(panel.id) + ' removed, seat left open.');
+        panel = null; save(); render();
+      } else { panel.mode = t.dataset.pmode; renderPanel(); }
+    } else if (t.dataset.use) {
+      var q2 = S.roster[panel.d][panel.sh][panel.role], i2 = q2.indexOf(panel.id);
+      if (i2 >= 0) q2.splice(i2, 1);
+      S.roster[panel.d][panel.sh][Solver.listOfRole({ role: roleOf(t.dataset.use) })].push(t.dataset.use);
+      var mvText = '';
+      if (t.dataset.drop) {
+        var dp = t.dataset.drop.split(',').map(function (z) { var w = z.split('-'), q3 = S.roster[+w[0]][w[1]]; ['sr', 'jr'].forEach(function (k) { var ix = q3[k].indexOf(t.dataset.use); if (ix >= 0) q3[k].splice(ix, 1); }); return shName(w[1]) + ' ' + dlab(+w[0]); });
+        mvText = ' (' + nameOf(t.dataset.use) + ' dropped ' + dp.join(' and ') + ' to stay within hours)';
+      }
+      if (t.dataset.mv) {
+        var parts = t.dataset.mv.split(',').map(function (z) { var w = z.split('-'); var l = S.roster[+w[0]][w[1]].jr; l.splice(l.indexOf(t.dataset.use), 1); return shName(w[1]) + ' ' + dlab(+w[0]); });
+        mvText = ' (moved over from ' + parts.join(' and ') + ')';
+      }
+      if (panel.rec) addOffReq(panel.id, panel.d, panel.sh);
+      addLog(dlab(panel.d) + ' ' + shName(panel.sh) + ': ' + nameOf(panel.id) + ' replaced by ' + nameOf(t.dataset.use) + mvText + '.');
+      panel = null; S.sample = false; save(); render();
+    } else if (t.dataset.swap) {
+      var so = (panel.opts || [])[+t.dataset.swap], tr = so && Solver.exchange(c, S.roster, panel.id, so.other, so.give, so.take); if (!tr) return;
+      var sl2 = function (a) { return a.map(function (x) { return shName(x.sh) + ' ' + dlab(x.d); }).join(' + '); };
+      S.roster = tr;
+      if (panel.rec) so.give.forEach(function (g) { addOffReq(panel.id, g.d, g.sh); });
+      addLog(nameOf(panel.id) + ' and ' + nameOf(so.other) + ' swapped: ' + nameOf(so.other) + ' does ' + sl2(so.give) + ', ' + nameOf(panel.id) + ' does ' + sl2(so.take) + '.');
+      panel = null; S.sample = false; save(); render();
+    } else if (t.dataset.paccept !== undefined) {
+      if (panel.kind === 'fix') panel.changes.forEach(function (x) { addLog(dlab(x.d) + ' ' + shName(x.sh) + ': ' + nameOf(x.from) + ' replaced by ' + nameOf(x.to) + ' (request or leave).'); });
+      else panel.changes.forEach(function (x) { addLog('Re-plan, ' + dlab(x.d) + ' ' + shName(x.sh) + ': ' + (x.removed.length ? x.removed.map(nameOf).join(', ') + ' out' : '') + (x.removed.length && x.added.length ? ', ' : '') + (x.added.length ? x.added.map(nameOf).join(', ') + ' in' : '') + '.'); });
+      S.roster = panel.roster; panel = null; save(); render();
+    } else if (t.dataset.pclose !== undefined) { closePanel();
+    } else if (t.id === 'clearLog') { S.log = []; save(); render();
+    } else if (t.id === 'lockToday') { S.lockTo = Math.max(0, new Date().getDate() - 1); save(); render();
+    } else if (t.id === 'fixGaps') {
+      var f = Solver.fixGaps(c, cal, S.roster, S.lockTo);
+      panel = { type: 'prop', kind: 'fix', title: 'Duties that clash with requests or leave', roster: f.roster, changes: f.changes, left: f.left };
+      render(); $('#chg').scrollIntoView({ block: 'nearest' });
+    }
+  });
+  document.addEventListener('change', function (e) {
+    var t = e.target;
+    if (t.id === 'chgRec' && panel) panel.rec = t.checked;
+    else if (t.id === 'lockTo') { S.lockTo = Math.max(0, parseInt(t.value, 10) || 0); panel = null; save(); render(); }
+  });
+
+  function parseHolidays(v) {
+    var out = [];
+    String(v).split(/[ ,;]+/).forEach(function (t) { var n = parseInt(t, 10); if (n >= 1 && n <= 31 && out.indexOf(n) < 0) out.push(n); });
+    return out.sort(function (a, b) { return a - b; });
+  }
+  function copyText() {
+    var c = cfg(), cal = Solver.calendar(c.year, c.month, c.holidays);
+    if (!S.roster) return;
+    var rows = [['Date', 'Day', 'Day senior', 'Day juniors', 'Night senior', 'Night juniors'].join('\t')];
+    cal.days.forEach(function (day) {
+      var r = S.roster[day.d], f = function (a) { return a.map(nameOf).join(', '); };
+      rows.push([day.d + ' ' + MONTHS[c.month].slice(0, 3), DOW[day.dow], f(r.D.sr), f(r.D.jr), f(r.N.sr), f(r.N.jr)].join('\t'));
+    });
+    var text = rows.join('\n'), box = $('#copybox'), btn = $('#copy');
+    var fallback = function () { box.hidden = false; box.value = text; box.select(); btn.textContent = 'Select and copy the text below'; };
+    try {
+      navigator.clipboard.writeText(text).then(function () { btn.textContent = 'Copied'; setTimeout(function () { btn.textContent = 'Copy roster as text'; }, 1800); }, fallback);
+    } catch (e) { fallback(); }
+  }
+
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest('[data-rm],[data-delreq],[data-adddoc],[data-deldoc]'); if (!t) return;
+    if (t.dataset.adddoc) {
+      var role = t.dataset.adddoc, cnt = S.docs.filter(function (x) { return x.role === role; }).length + 1;
+      S.docs.push({ id: 'X' + (S.nextId++), name: LEVEL[role] + ' ' + cnt, role: role }); S.sample = false;
+      save(); buildSetup(); render(); return;
+    }
+    if (t.dataset.deldoc) {
+      var id = t.dataset.deldoc;
+      S.docs = S.docs.filter(function (x) { return x.id !== id; });
+      S.requests = S.requests.filter(function (r) { return r.doc !== id; });
+      if (S.roster) S.roster.forEach(function (day) { if (day) ['D', 'N'].forEach(function (sh) { ['sr', 'jr'].forEach(function (k) { day[sh][k] = day[sh][k].filter(function (x) { return x !== id; }); }); }); });
+      S.sample = false; save(); buildSetup(); render(); return;
+    }
+    if (t.dataset.delreq !== undefined) { S.requests.splice(+t.dataset.delreq, 1); S.sample = false; }
+    else {
+      var p = t.dataset.rm.split('|'), slot = S.roster[+p[0]][p[1]][p[2]], i = slot.indexOf(p[3]);
+      if (i >= 0) slot.splice(i, 1);
+    }
+    save(); render();
+  });
+  document.addEventListener('change', function (e) {
+    var t = e.target;
+    if (t.dataset.add) {
+      if (!t.value) return;
+      var p = t.dataset.add.split('|'); S.roster[+p[0]][p[1]][p[2]].push(t.value); save(); render();
+    } else if (t.dataset.group) {
+      S.docs.forEach(function (d) { if (d.id === t.dataset.group) d.role = t.value; });
+      S.roster = null; S.sample = false; save(); buildSetup(); render();
+    } else if (t.dataset.extra) {
+      S.docs.forEach(function (d) { if (d.id === t.dataset.extra) d.extraH = Math.max(0, Math.round((parseInt(t.value, 10) || 0) / 8) * 8) || 0; });
+      t.value = (S.docs.filter(function (d) { return d.id === t.dataset.extra; })[0].extraH) || ''; save(); render();
+    } else if (t.dataset.nset) {
+      S.docs.forEach(function (d) { if (d.id === t.dataset.nset) d.nightsSet = t.value === '' ? null : Math.min(31, Math.max(0, parseInt(t.value, 10) || 0)); });
+      save(); render();
+    } else if (t.dataset.c24) {
+      S.docs.forEach(function (d) { if (d.id === t.dataset.c24) d.can24 = t.checked; }); save(); render();
+    } else if (t.dataset.dan) {
+      S.docs.forEach(function (d) { if (d.id === t.dataset.dan) d.dayAfterNight = t.checked; }); save(); render();
+    } else if (t.dataset.nrun) {
+      S.docs.forEach(function (d) { if (d.id === t.dataset.nrun) d.nightRun = t.value === '' ? null : Math.min(7, Math.max(1, parseInt(t.value, 10) || 1)); });
+      save(); render();
+    } else if (t.dataset.optbool) {
+      S.opts[t.dataset.optbool] = t.checked; S.roster = null; save(); render();
+    } else if (t.dataset.opt) {
+      S.opts[t.dataset.opt] = Math.max(0, parseInt(t.value, 10) || 0); if (t.dataset.opt === 'maxSrNights') S.roster = null; save(); render();
+    } else if (t.id === 'month') {
+      if (t.value) { S.ym = t.value; S.roster = null; S.lockTo = 0; S.log = []; panel = null; save(); render(); }
+    } else if (t.id === 'holidays') {
+      S.holidays = parseHolidays(t.value); t.value = S.holidays.join(', '); S.roster = null; save(); render();
+    }
+  });
+  document.addEventListener('input', function (e) {
+    var t = e.target;
+    if (t.dataset.name) {
+      S.docs.forEach(function (d) { if (d.id === t.dataset.name) d.name = t.value || d.id; });
+      S.sample = false; save();
+      fillDocSelect();
+      render();
+    }
+  });
+  $('#reqForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var c0 = cfg(), nDays = new Date(c0.year, c0.month + 1, 0).getDate();
+    var type = $('#rqType').value, lv = type === 'leave', must = type === 'must', shift = lv ? 'both' : $('#rqShift').value, doc = $('#rqDoc').value;
+    var days = parseDays($('#rqDates').value, nDays);
+    if (!days.length) {
+      var from = Math.max(1, parseInt($('#rqFrom').value, 10) || 1), to = Math.min(nDays, Math.max(from, parseInt($('#rqTo').value, 10) || from));
+      for (var q = from; q <= to; q++) days.push(q);
+    }
+    if (must) S.requests.push({ doc: doc, from: days[0], to: days[days.length - 1], days: days, shift: shift === 'both' ? 'N' : shift, must: true });
+    else dayRanges(days).forEach(function (r) { S.requests.push({ doc: doc, from: r[0], to: r[1], shift: shift, leave: lv }); });
+    $('#rqDates').value = '';
+    S.sample = false; save(); render();
+  });
+  $('#rqType').addEventListener('change', function () {
+    var sel = $('#rqShift'), both = sel.querySelector('option[value="both"]');
+    sel.disabled = this.value === 'leave';
+    $('#rqShiftLab').textContent = this.value === 'must' ? 'Must do' : 'Cannot do';
+    var full = sel.querySelector('option[value="DN"]');
+    both.disabled = this.value === 'must';
+    full.disabled = this.value !== 'must';
+    if (this.value === 'must' && sel.value === 'both') sel.value = 'N';
+    if (this.value !== 'must' && sel.value === 'DN') sel.value = 'both';
+  });
+  $('#gen').addEventListener('click', generate);
+  $('#copy').addEventListener('click', copyText);
+  $('#clearSample').addEventListener('click', function () { S.requests = []; S.sample = false; save(); render(); });
+
+  /* ---- file export (needs the downloads capability) ---- */
+  var dl = null;
+  function say(m) { $('#expMsg').textContent = m || ''; }
+  function loadPdfLib() {
+    if (window.PDFLib) return Promise.resolve();
+    return new Promise(function (res, rej) {
+      var s = document.createElement('script');
+      s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js';
+      s.onload = res; s.onerror = function () { rej({ code: 'lib' }); };
+      document.head.appendChild(s);
+    });
+  }
+  function exportFile(kind) {
+    if (!dl || !S.roster) return;
+    var c = cfg(), cal = Solver.calendar(c.year, c.month, c.holidays);
+    var model = RosterExport.makeModel(c, cal, S.roster, Solver.evaluate(c, cal, S.roster)); model.log = S.log;
+    var name = 'ICU-roster-' + S.ym + '.' + kind;
+    say('Preparing ' + (kind === 'pdf' ? 'PDF' : 'Excel file') + '…');
+    var build = kind === 'xlsx' ? Promise.resolve(RosterExport.buildXlsx(model)) : loadPdfLib().then(function () { return RosterExport.buildPdf(model, window.PDFLib); });
+    build.then(function (data) { return dl.save({ filename: name, data: data }); })
+      .then(function () { say('Saved ' + name + '.'); })
+      .catch(function (e) {
+        var code = e && e.code;
+        say(code === 'declined' ? 'Not saved.' : code === 'lib' ? 'Could not load the PDF tool. Check your connection and try again.' : 'Could not create the file here. Use Copy roster as text instead.');
+      });
+  }
+  $('#bkData').addEventListener('click', function () {
+    if (dl) dl.save({ filename: 'icu-roster-data-' + new Date().toISOString().slice(0, 10) + '.json', data: JSON.stringify(S, null, 1) }).then(function () { say('Saved. This file holds your doctors, rules, requests and roster. It can be loaded into the online version with Restore backup.'); }, function () {});
+  });
+  $('#xlsx').addEventListener('click', function () { exportFile('xlsx'); });
+  $('#pdf').addEventListener('click', function () { exportFile('pdf'); });
+  function localSave(o) {
+    return new Promise(function (res, rej) {
+      try {
+        var type = /\.pdf$/.test(o.filename) ? 'application/pdf' : /\.json$/.test(o.filename) ? 'application/json' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+        var u = URL.createObjectURL(new Blob([o.data], { type: type })), a = document.createElement('a');
+        a.href = u; a.download = o.filename; document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(u); }, 4000); res({ status: 'saved' });
+      } catch (e) { rej({ code: 'unavailable' }); }
+    });
+  }
+  try {
+    if (window.claude && window.claude.use) window.claude.use('downloads').then(function (d) { dl = d; if (d) { $('#xlsx').hidden = false; $('#pdf').hidden = false; $('#bkData').hidden = false; } }, function () {});
+    else { dl = { save: localSave }; $('#xlsx').hidden = false; $('#pdf').hidden = false; $('#bkData').hidden = false; }
+  } catch (e) {}
+
+  /* Hooks used by the online version (sign-in, shared database, incoming requests). Harmless when offline. */
+  window.ICU = {
+    onSave: null,
+    getState: function () { return S; },
+    setState: function (o) {
+      if (!o || !o.docs || !o.opts) return false;
+      S = o; norm(); panel = null;
+      try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
+      fillDocSelect(); buildSetup(); render(); return true;
+    },
+    nameOf: nameOf,
+    month: function () { return S.ym; },
+    // put a doctor's submitted request into the roster the same way the Add request form does
+    applyIncoming: function (r) {
+      if (!r || r.ym !== S.ym || !S.docs.some(function (x) { return x.id === r.doctorId; })) return false;
+      var n = new Date(+S.ym.split('-')[0], +S.ym.split('-')[1], 0).getDate(), days = (r.days || []).filter(function (x) { return x >= 1 && x <= n; });
+      if (!days.length) return false;
+      days.sort(function (a, b) { return a - b; });
+      if (r.type === 'must') S.requests.push({ doc: r.doctorId, from: days[0], to: days[days.length - 1], days: days, shift: r.shift === 'both' ? 'N' : r.shift, must: true });
+      else dayRanges(days).forEach(function (g) { S.requests.push({ doc: r.doctorId, from: g[0], to: g[1], shift: r.type === 'leave' ? 'both' : r.shift, leave: r.type === 'leave' }); });
+      S.sample = false; save(); render(); return true;
+    }
+  };
+
+  buildSetup();
+  if (!S.roster) { S.roster = Solver.generate(cfg(), 150).roster; }
+  render();
+})();
+</script>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getFirestore, doc, setDoc, onSnapshot, collection, deleteDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+const firebaseConfig = {
+  apiKey: "AIzaSyAqthih_kUpi4C-D4StF2Q7OCz4BZtDZXs",
+  authDomain: "icu-roster-9bd3c.firebaseapp.com",
+  projectId: "icu-roster-9bd3c",
+  storageBucket: "icu-roster-9bd3c.firebasestorage.app",
+  messagingSenderId: "726504662801",
+  appId: "1:726504662801:web:5a1d7ee73ce2f8b5654eb0"
+};
+const EDITORS = ['sgurpartap@gmail.com', 'ajfunky@gmail.com', 'anilpatel2811@gmail.com'];   // the same three addresses are in firestore.rules, which is what really protects the data
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const app = initializeApp(firebaseConfig), auth = getAuth(app), db = getFirestore(app);
+const sid = Math.random().toString(36).slice(2);
+let blocked = '', unsub = [], timer = null, lastNames = '', items = [], shownMonth = '', tick = null, user = null;
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function gate(msg, show) { $('#gate').hidden = !show; if (msg) $('#gateMsg').textContent = msg; $('#bar').hidden = show; $('#inbox').hidden = show; }
+function status(m, bad) { const e = $('#st'); e.textContent = m; e.className = 'st' + (bad ? ' bad' : ''); }
+function stop() { unsub.forEach(f => f()); unsub = []; clearTimeout(timer); clearInterval(tick); }
+
+$('#signin').onclick = () => signInWithPopup(auth, new GoogleAuthProvider()).catch(e => { $('#gateMsg').textContent = 'Sign-in did not work (' + (e.code || e.message) + '). If it says unauthorized domain, add this site under Authentication, Settings, Authorized domains.'; });
+$('#signout').onclick = () => signOut(auth);
+
+onAuthStateChanged(auth, u => {
+  stop(); user = u;
+  if (!u) { gate(blocked || 'Sign in with your Google account to open the roster.', true); blocked = ''; return; }
+  if (!EDITORS.map(x => x.toLowerCase()).includes((u.email || '').toLowerCase())) { blocked = u.email + ' is not on the editors list. Sign in with another account.'; signOut(auth); return; }
+  start(u);
+});
+
+function start(u) {
+  gate('', false); $('#who').textContent = u.email; status('Connecting…');
+  const ref = doc(db, 'roster', 'state');
+  async function push(S) {
+    try {
+      await setDoc(ref, { json: JSON.stringify(S), by: sid, email: u.email, at: serverTimestamp() });
+      status('Saved to the shared database'); publishNames(S);
+    } catch (e) { status('Not saved: ' + (e.code || e.message), true); }
+  }
+  window.ICU.onSave = S => { status('Saving…'); clearTimeout(timer); timer = setTimeout(() => push(S), 700); };
+  unsub.push(onSnapshot(ref, snap => {
+    if (!snap.exists()) { push(window.ICU.getState()); return; }
+    const d = snap.data();
+    if (snap.metadata.hasPendingWrites || d.by === sid) { status('Saved to the shared database'); return; }
+    try { window.ICU.setState(JSON.parse(d.json)); status('Updated by ' + (d.email || 'another editor')); publishNames(window.ICU.getState()); }
+    catch (e) { status('Could not read the shared data', true); }
+  }, err => status('No access: ' + (err.code || err.message), true)));
+  unsub.push(onSnapshot(collection(db, 'incoming'), snap => {
+    items = snap.docs.map(d => Object.assign({ id: d.id }, d.data()));
+    items.sort((a, b) => ((a.createdAt && a.createdAt.seconds) || 0) - ((b.createdAt && b.createdAt.seconds) || 0));
+    drawInbox();
+  }, err => status('Requests box: ' + (err.code || err.message), true)));
+  tick = setInterval(() => { if (shownMonth !== window.ICU.month()) drawInbox(); }, 1000);
+  $('#bk').onclick = () => {
+    const a = document.createElement('a'), S = window.ICU.getState();
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(S, null, 1)], { type: 'application/json' }));
+    a.download = 'icu-roster-backup-' + new Date().toISOString().slice(0, 10) + '.json'; document.body.appendChild(a); a.click(); a.remove();
+  };
+  $('#rs').onclick = () => $('#rsf').click();
+  $('#rsf').onchange = e => {
+    const f = e.target.files[0]; if (!f) return;
+    f.text().then(t => { if (window.ICU.setState(JSON.parse(t))) push(window.ICU.getState()); else status('That file is not a roster backup', true); }).catch(() => status('That file is not a roster backup', true));
+    e.target.value = '';
+  };
+}
+
+// doctors choose their name on the request page: only names are shared publicly
+function publishNames(S) {
+  const list = S.docs.map(d => ({ id: d.id, name: d.name })), s = JSON.stringify(list);
+  if (s === lastNames) return; lastNames = s;
+  setDoc(doc(db, 'public', 'doctors'), { list, at: serverTimestamp() }).catch(() => { lastNames = ''; });
+}
+
+const TYPE = { off: 'cannot do', leave: 'leave', must: 'must do' };
+const SH = { both: 'day and night', D: 'day shift', N: 'night shift', DN: '24 h duty' };
+function label(it) {
+  const t = it.type === 'leave' ? 'leave' : TYPE[it.type] + ' ' + (SH[it.shift] || it.shift);
+  const ym = String(it.ym || '').split('-');
+  return '<b>' + esc(it.doctorName || window.ICU.nameOf(it.doctorId)) + '</b> · ' + esc(MON[(+ym[1] || 1) - 1] + ' ' + ym[0]) + ' · ' + esc(t) + ' · day' + (it.days.length > 1 ? 's ' : ' ') + esc(it.days.join(', ')) + (it.note ? '<br><span class="hint">' + esc(it.note) + '</span>' : '');
+}
+function drawInbox() {
+  const box = $('#inbox'), cur = window.ICU.month(); shownMonth = cur;
+  box.hidden = $('#gate').hidden === false;
+  $('#inboxList').innerHTML = items.length ? items.map((it, i) => {
+    const ok = it.ym === cur;
+    return '<div class="it"><span class="grow">' + label(it) + (ok ? '' : '<br><span class="hint">For ' + esc(it.ym) + '. Change the month at the top to accept it.</span>') + '</span><button class="btn" data-acc="' + i + '"' + (ok ? '' : ' disabled') + '>Accept</button><button class="btn ghost" data-rej="' + i + '">Reject</button></div>';
+  }).join('') : '<span class="hint">No new requests.</span>';
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-acc],[data-rej]'); if (!t) return;
+  const it = items[+(t.dataset.acc !== undefined ? t.dataset.acc : t.dataset.rej)]; if (!it) return;
+  if (t.dataset.acc !== undefined) {
+    if (!window.ICU.applyIncoming(it)) { status('Could not add that request (doctor not found or month differs)', true); return; }
+  }
+  deleteDoc(doc(db, 'incoming', it.id)).catch(err => status('Could not remove it from the box: ' + (err.code || err.message), true));
+});
+</script>
+</body></html>
