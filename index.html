@@ -176,6 +176,24 @@ textarea#copybox { width: 100%; height: 120px; font-family: var(--mono); font-si
   </section>
 
   <section>
+    <h2>Cover on particular days</h2>
+    <p class="hint">The usual cover is set under Doctors and rules. Use this when some days need something different, for example when seniors are away (no senior, more juniors and a senior resident) or a busy day needs more people. Leave a box empty to keep the usual number. If two lines cover the same day and shift, the later line wins. The roster shows empty seats in red the same way as always.</p>
+    <form class="row" id="cvForm">
+      <label for="cvFrom">From day<input id="cvFrom" type="number" min="1" max="31" value="1" style="width:80px"></label>
+      <label for="cvTo">To day<input id="cvTo" type="number" min="1" max="31" value="1" style="width:80px"></label>
+      <label for="cvDow">Which days<select id="cvDow"><option value="">Every day in the range</option><option value="1">Only Mondays</option><option value="2">Only Tuesdays</option><option value="3">Only Wednesdays</option><option value="4">Only Thursdays</option><option value="5">Only Fridays</option><option value="6">Only Saturdays</option><option value="0">Only Sundays</option></select></label>
+      <label for="cvShift">Shift<select id="cvShift"><option value="both">Day and night</option><option value="D">Day 9–5</option><option value="N">Night 5pm–9am</option></select></label>
+      <label for="cvSr">Seniors<input id="cvSr" type="number" min="0" max="4" placeholder="usual" style="width:80px"></label>
+      <label for="cvJr">Juniors (incl. senior residents)<input id="cvJr" type="number" min="0" max="10" placeholder="usual" style="width:80px"></label>
+      <label for="cvRs">Senior residents among them<input id="cvRs" type="number" min="0" max="4" placeholder="usual" style="width:80px"></label>
+      <label for="cvNote">Note<input id="cvNote" type="text" placeholder="e.g. Seniors on leave" style="width:170px"></label>
+      <button class="btn ghost" type="submit">Add</button>
+      <button class="btn ghost" type="button" id="cvPreset">Fill in for seniors away</button>
+    </form>
+    <div class="reqs" id="cvList"></div>
+  </section>
+
+  <section>
     <details>
       <summary>Doctors and rules</summary>
       <div style="display:flex;flex-direction:column;gap:16px;margin-top:14px">
@@ -211,6 +229,11 @@ textarea#copybox { width: 100%; height: 120px; font-family: var(--mono); font-si
   <section>
     <div class="head"><div><h2>Changes this month</h2><p class="hint">Every replacement, swap and re-plan is written here, so everybody can see what was changed after the roster went out.</p></div><button class="btn ghost" id="clearLog" type="button">Clear list</button></div>
     <div id="log"></div>
+  </section>
+
+  <section>
+    <div class="head"><div><h2>Saved months</h2><p class="hint" id="histHint"></p></div></div>
+    <div id="hist" style="display:flex;flex-direction:column;gap:6px"></div>
   </section>
 
   <section>
@@ -332,12 +355,13 @@ textarea#copybox { width: 100%; height: 120px; font-family: var(--mono); font-si
     for (var d = 1; d <= cal.n; d++) {
       ['D', 'N'].forEach(function (sh) {
         var slot = roster[d][sh];
-        var needSr = sh === 'D' ? o.srDay : o.srNight, needJr = sh === 'D' ? o.jrDay : (slot.sr.length < o.srNight ? Math.max(o.jrNight, o.jrNoSr || 0) : o.jrNight);
+        var cv = coverOf(cfg, cal, d, sh), needSr = cv.sr, needJr = sh === 'D' ? cv.jr : (slot.sr.length < needSr ? Math.max(cv.jr, o.jrNoSr || 0) : cv.jr);
+        var needRs = Math.max(cv.rs, slot.sr.length < needSr ? rsNeed : 0);
         uncovered['sr' + sh] += Math.max(0, needSr - slot.sr.length);
         uncovered['jr' + sh] += Math.max(0, needJr - slot.jr.length);
-        if (hasRs && slot.sr.length < needSr) {
+        if (hasRs && needRs > 0) {
           var haveRs = slot.jr.filter(function (id) { return byDoc[id] && byDoc[id].role === 'rs'; }).length;
-          uncovered['rs' + sh] += Math.max(0, rsNeed - haveRs);
+          uncovered['rs' + sh] += Math.max(0, needRs - haveRs);
         }
         slot.sr.concat(slot.jr).forEach(function (id) {
           var s = byDoc[id]; if (!s) return;
@@ -374,6 +398,37 @@ textarea#copybox { width: 100%; height: 120px; font-family: var(--mono); font-si
     return { byDoc: byDoc, uncovered: uncovered, issues: issues };
   }
 
+  /* Cover wanted for one shift: the normal numbers, changed by any "cover on particular days" rule that matches (a later rule wins). */
+  function coverOf(cfg, cal, d, sh) {
+    var o = cfg.opts, cv = { sr: sh === 'D' ? o.srDay : o.srNight, jr: sh === 'D' ? o.jrDay : o.jrNight, rs: 0, srFixed: false, special: false };
+    (cfg.cover || []).forEach(function (r) {
+      if (d < (r.from || 1) || d > (r.to || 31)) return;
+      if (r.dow != null && r.dow !== '' && cal.days[d - 1].dow !== +r.dow) return;
+      if (r.shift && r.shift !== 'both' && r.shift !== sh) return;
+      if (r.sr != null && r.sr !== '') { cv.sr = +r.sr; cv.srFixed = true; }
+      if (r.jr != null && r.jr !== '') cv.jr = +r.jr;
+      if (r.rs != null && r.rs !== '') cv.rs = +r.rs;
+      cv.special = true;
+    });
+    return cv;
+  }
+
+  var CARRY_W = 0.25;   // earlier months count for a quarter: only a gentle nudge
+  /* How far above or below the group average each doctor was in earlier months (nights, and Sunday and holiday duties). */
+  function carryOf(list) {
+    var tot = {};
+    list.forEach(function (en) {
+      if (!en || !en.roster || !en.cfg) return;
+      var cal = calendar(en.cfg.year, en.cfg.month, en.cfg.holidays), ev = evaluate(en.cfg, cal, en.roster);
+      en.cfg.docs.forEach(function (x) { var s = ev.byDoc[x.id], t = tot[x.id] || (tot[x.id] = { role: x.role, n: 0, o: 0 }); t.n += s.nights; t.o += s.sunD + s.sunN + s.holD + s.holN; });
+    });
+    var out = {}, gN = {}, gO = {};
+    Object.keys(tot).forEach(function (id) { var t = tot[id], kn = t.role === 'sr' ? 'sr' : 'jr'; (gN[kn] = gN[kn] || []).push(t.n); (gO[t.role] = gO[t.role] || []).push(t.o); });
+    var mean = function (a) { return a.reduce(function (p, c) { return p + c; }, 0) / a.length; };
+    Object.keys(tot).forEach(function (id) { var t = tot[id]; out[id] = { n: t.n - mean(gN[t.role === 'sr' ? 'sr' : 'jr']), o: t.o - mean(gO[t.role]) }; });
+    return out;
+  }
+
   function score(cfg, cal, ev) {
     var sc = 0, u = ev.uncovered;
     sc += (u.rsN + u.rsD) * 8000 + (u.jrD + u.jrN) * 10000 + (u.srD + u.srN) * 1000 + ev.issues.length * 5000;
@@ -382,7 +437,7 @@ textarea#copybox { width: 100%; height: 120px; font-family: var(--mono); font-si
       var s = ev.byDoc[x.id];
       sc += Math.abs(s.target - s.hours) * 30 + s.f24.length * 200 + s.dan.length * 100;
       if (s.nightsWanted != null) sc += Math.abs(s.nights - s.nightsWanted) * 600;
-      else grp[x.role === 'sr' ? 'sr' : 'jr'].push(s.nights);
+      else grp[x.role === 'sr' ? 'sr' : 'jr'].push(s.nights + CARRY_W * ((cfg.carry && cfg.carry[x.id] && cfg.carry[x.id].n) || 0));
       var adj = 0;
       for (var d = 1; d < cal.n; d++) if (s.w[d] && s.w[d + 1]) adj++;
       sc += adj * 2;
@@ -402,7 +457,7 @@ textarea#copybox { width: 100%; height: 120px; font-family: var(--mono); font-si
     });
     ['sr', 'rs', 'jr'].forEach(function (g) {   // Sunday and holiday duty shared as evenly as possible within each group
       ['D', 'N'].forEach(function (sh) {
-        var a = og[g].map(function (s) { return s['sun' + sh] + s['hol' + sh]; }); if (a.length < 2) return;
+        var a = og[g].map(function (s) { return s['sun' + sh] + s['hol' + sh] + CARRY_W * ((cfg.carry && cfg.carry[s.id] && cfg.carry[s.id].o) || 0); }); if (a.length < 2) return;
         var m = a.reduce(function (p, c) { return p + c; }, 0) / a.length;
         a.forEach(function (v) { sc += (v - m) * (v - m) * 40; });
       });
@@ -426,7 +481,8 @@ textarea#copybox { width: 100%; height: 120px; font-family: var(--mono); font-si
     var srs = cfg.docs.filter(function (x) { return x.role === 'sr'; }).map(function (x) { return x.id; });
     var jrs = cfg.docs.filter(function (x) { return x.role !== 'sr'; }).map(function (x) { return x.id; });
     var rss = cfg.docs.filter(function (x) { return x.role === 'rs'; }).map(function (x) { return x.id; });
-    var rsNeed = o.rsNoSr == null ? 1 : o.rsNoSr;
+    var rsNeed = o.rsNoSr == null ? 1 : o.rsNoSr, cvc = {}, cry = cfg.carry || {};
+    function cvOf(d, sh) { var k = d + sh; return cvc[k] || (cvc[k] = coverOf(cfg, cal, d, sh)); }
 
     function runLen(s, d, dir, test) { var c = 0, k = d + dir; while (k >= 1 && k <= n && test(s.w[k])) { c++; k += dir; } return c; }
     function can(id, d, sh) {
@@ -467,7 +523,8 @@ textarea#copybox { width: 100%; height: 120px; font-family: var(--mono); font-si
         var sc = (s.cap - s.hours) + R() * 24;
         if (stick && inBase(id, d, sh)) sc += 70;   // re-planning: stay close to the roster already in use
         if (sh === 'N' && s.want != null && s.nights < s.want) sc += 60;
-        if (!cal.days[d - 1].working) sc -= 40 * s.off[sh];
+        if (!cal.days[d - 1].working) sc -= 40 * s.off[sh] + 2 * ((cry[id] && cry[id].o) || 0);
+        if (sh === 'N') sc -= 2 * ((cry[id] && cry[id].n) || 0);   // gentle carry-over from earlier months
         if (s.hasD[d] || s.hasN[d]) sc -= 100;   // 24 hour duty only when nothing better fits
         if (sh === 'D' && s.w[d - 1] === 'N') sc -= 80;
         if (s.w[d - 1]) sc -= 40;
@@ -498,32 +555,34 @@ textarea#copybox { width: 100%; height: 120px; font-family: var(--mono); font-si
     });
     var nRs = function (arr) { return arr.filter(function (id) { return st[id].role === 'rs'; }).length; };
     // A. senior seats, nights first
-    var openSr = function (e) { return roster[e].N.sr.length < o.srNight; };
-    nightOrder.forEach(function (d) { while (roster[d].N.sr.length < o.srNight) { var id = pick(srs, d, 'N'); if (!id) break; put(id, d, 'N', 'sr'); extend(id, d, 'sr', openSr); } });
-    dayOrder.forEach(function (d) { while (roster[d].D.sr.length < o.srDay) { var id = pick(srs, d, 'D'); if (!id) break; put(id, d, 'D', 'sr'); } });
+    var openSr = function (e) { return roster[e].N.sr.length < cvOf(e, 'N').sr; };
+    nightOrder.forEach(function (d) { while (roster[d].N.sr.length < cvOf(d, 'N').sr) { var id = pick(srs, d, 'N'); if (!id) break; put(id, d, 'N', 'sr'); extend(id, d, 'sr', openSr); } });
+    dayOrder.forEach(function (d) { while (roster[d].D.sr.length < cvOf(d, 'D').sr) { var id = pick(srs, d, 'D'); if (!id) break; put(id, d, 'D', 'sr'); } });
     extras(srs, 'sr', o.maxSrDay == null ? o.srDay : o.maxSrDay, 0);   // decide senior cover first
     // B. junior base seats
     // nights with no senior need more juniors (o.jrNoSr) and are filled first
-    var noSr = function (d) { return roster[d].N.sr.length < o.srNight; };
-    var openJr = function (e) { return roster[e].N.jr.length < (noSr(e) ? Math.max(o.jrNight, o.jrNoSr || 0) : o.jrNight); };
-    var nightsB = nightOrder.slice().sort(function (a, b) { return (noSr(a) ? 0 : 1) - (noSr(b) ? 0 : 1); });
+    var noSr = function (d) { return roster[d].N.sr.length < cvOf(d, 'N').sr; };
+    var needJrN = function (d) { var c0 = cvOf(d, 'N'); return noSr(d) ? Math.max(c0.jr, o.jrNoSr || 0) : c0.jr; };
+    var needRsN = function (d) { return Math.max(cvOf(d, 'N').rs, noSr(d) ? rsNeed : 0); };
+    var openJr = function (e) { return roster[e].N.jr.length < needJrN(e); };
+    var nightsB = nightOrder.slice().sort(function (a, b) { return (needRsN(a) > 0 ? 0 : 1) - (needRsN(b) > 0 ? 0 : 1); });
     nightsB.forEach(function (d) {
-      var need = noSr(d) ? Math.max(o.jrNight, o.jrNoSr || 0) : o.jrNight;
+      var need = needJrN(d);
       while (roster[d].N.jr.length < need) {
         var id = null;
-        if (noSr(d) && nRs(roster[d].N.jr) < rsNeed && rss.length) id = pick(rss, d, 'N');   // a senior resident covers for the missing senior
+        if (nRs(roster[d].N.jr) < needRsN(d) && rss.length) id = pick(rss, d, 'N');   // a senior resident covers for the missing senior
         if (!id) id = pick(jrs, d, 'N');
         if (!id) break;
         put(id, d, 'N', 'jr'); extend(id, d, 'jr', openJr);
       }
     });
     // mornings with no senior also need a senior resident among the juniors, filled first
-    var noSrD = function (d) { return roster[d].D.sr.length < o.srDay; };
-    var daysB = spread(all).sort(function (a, b) { return (noSrD(a) ? 0 : 1) - (noSrD(b) ? 0 : 1); });
+    var needRsD = function (d) { return Math.max(cvOf(d, 'D').rs, roster[d].D.sr.length < cvOf(d, 'D').sr ? rsNeed : 0); };
+    var daysB = spread(all).sort(function (a, b) { return (needRsD(a) > 0 ? 0 : 1) - (needRsD(b) > 0 ? 0 : 1); });
     daysB.forEach(function (d) {
-      while (roster[d].D.jr.length < o.jrDay) {
+      while (roster[d].D.jr.length < cvOf(d, 'D').jr) {
         var id = null;
-        if (noSrD(d) && nRs(roster[d].D.jr) < rsNeed && rss.length) id = pick(rss, d, 'D');
+        if (nRs(roster[d].D.jr) < needRsD(d) && rss.length) id = pick(rss, d, 'D');
         if (!id) id = pick(jrs, d, 'D');
         if (!id) break;
         put(id, d, 'D', 'jr');
@@ -542,7 +601,8 @@ textarea#copybox { width: 100%; height: 120px; font-family: var(--mono); font-si
           for (var dd = upto + 1; dd <= n; dd++) {
             ['D', 'N'].forEach(function (sh) {
               if (!can(id, dd, sh)) return;
-              var cnt = roster[dd][sh][role].length, max = sh === 'D' ? maxD : maxN;
+              var cv0 = cvOf(dd, sh), cnt = roster[dd][sh][role].length, max = sh === 'D' ? maxD : maxN;
+              if (role === 'sr') max = sh === 'D' ? (cv0.srFixed ? cv0.sr : Math.max(max, cv0.sr)) : 0; else max = Math.max(max, cv0.jr);
               if (cnt >= max) return;
               var sc = -cnt * 10 + R() * 6 + (sh === 'N' && rem >= 16 ? 4 : 0) + (stick && inBase(id, dd, sh) ? 30 : 0);
               if (sh === 'N' && st[id].want != null && st[id].nights < st[id].want) sc += 50;
@@ -762,7 +822,7 @@ textarea#copybox { width: 100%; height: 120px; font-family: var(--mono); font-si
     return { cal: cal, roster: best.roster, ev: best.ev, changes: diffRoster(roster, best.roster, upto) };
   }
 
-  var api = { candidates: candidates, swaps: swaps, fixGaps: fixGaps, replan: replan, cloneRoster: cloneRoster, exchange: exchange, listOfRole: listOfRole, diffRoster: diffRoster, targets: targets, calendar: calendar, generate: generate, evaluate: evaluate, emptyRoster: emptyRoster, DUR: DUR };
+  var api = { coverOf: coverOf, carryOf: carryOf, candidates: candidates, swaps: swaps, fixGaps: fixGaps, replan: replan, cloneRoster: cloneRoster, exchange: exchange, listOfRole: listOfRole, diffRoster: diffRoster, targets: targets, calendar: calendar, generate: generate, evaluate: evaluate, emptyRoster: emptyRoster, DUR: DUR };
   if (typeof module !== 'undefined') module.exports = api; else root.Solver = api;
 })(this);
 
@@ -1043,7 +1103,7 @@ textarea#copybox { width: 100%; height: 120px; font-family: var(--mono); font-si
     for (var i = 1; i <= 3; i++) docs.push({ id: 'S' + i, name: 'Senior ' + i, role: 'sr' });
     for (var r = 1; r <= 3; r++) docs.push({ id: 'R' + r, name: 'Senior resident ' + r, role: 'rs' });
     for (var j = 1; j <= 6; j++) docs.push({ id: 'J' + j, name: 'Junior ' + j, role: 'jr' });
-    return { nextId: 100, ym: '2026-12', holidays: [], sample: true, docs: docs, roster: null,
+    return { nextId: 100, ym: '2026-12', holidays: [], cover: [], hist: {}, sample: true, docs: docs, roster: null,
       requests: [{ doc: 'J1', from: 3, to: 5, shift: 'both' }, { doc: 'S2', from: 10, to: 10, shift: 'N' }, { doc: 'J4', from: 20, to: 22, shift: 'N' }],
       opts: { srDay: 1, jrDay: 2, srNight: 1, jrNight: 2, maxJrDay: 6, maxJrNight: 3, seniorOT: 0, maxNights: 2, maxConsec: 6, maxSrNights: 7, maxSrDay: 2, jrNoSr: 3, rsNoSr: 1, srNoB2B: true } };
   }
@@ -1059,6 +1119,8 @@ textarea#copybox { width: 100%; height: 120px; font-family: var(--mono); font-si
   if (!S.nextId) S.nextId = 100;
   if (S.lockTo == null) S.lockTo = 0;
   if (!S.log) S.log = [];
+  if (!S.cover) S.cover = [];
+  if (!S.hist) S.hist = {};
   }
   norm();
   var panel = null;
@@ -1067,7 +1129,7 @@ textarea#copybox { width: 100%; height: 120px; font-family: var(--mono); font-si
 
   function cfg() {
     var p = S.ym.split('-');
-    return { year: +p[0], month: +p[1] - 1, holidays: S.holidays, docs: S.docs, requests: S.requests, opts: S.opts };
+    return { year: +p[0], month: +p[1] - 1, holidays: S.holidays, docs: S.docs, requests: S.requests, opts: S.opts, cover: S.cover };
   }
   function nameOf(id) { for (var i = 0; i < S.docs.length; i++) if (S.docs[i].id === id) return S.docs[i].name; return id; }
   function roleOf(id) { for (var i = 0; i < S.docs.length; i++) if (S.docs[i].id === id) return S.docs[i].role; return 'jr'; }
@@ -1131,7 +1193,7 @@ textarea#copybox { width: 100%; height: 120px; font-family: var(--mono); font-si
     $('#lockTo').max = cal.n; $('#lockTo').value = S.lockTo;
     var now = new Date(); $('#lockToday').hidden = !(now.getFullYear() === c.year && now.getMonth() === c.month && now.getDate() > 1);
     $('#gen').textContent = S.lockTo > 0 && S.roster ? 'Re-plan days after lock' : 'Generate roster';
-    renderLog();
+    renderLog(); renderCover(); renderHist();
     $('#rqFrom').max = $('#rqTo').max = cal.n;
 
     var o = S.opts, srNeed = cal.n * (o.srDay * 8 + o.srNight * 16);
@@ -1195,15 +1257,17 @@ textarea#copybox { width: 100%; height: 120px; font-family: var(--mono); font-si
       var d = day.d, rd = S.roster[d];
       var onToday = {};
       ['D', 'N'].forEach(function (sh) { rd[sh].sr.concat(rd[sh].jr).forEach(function (id) { onToday[id] = (onToday[id] || 0) + 1; }); });
-      body += '<tr class="' + (day.sun || day.hol ? 'off' : '') + (d <= S.lockTo ? ' locked' : '') + '"><td class="date">' + (d < 10 ? '&nbsp;' : '') + d + ' ' + DOW[day.dow] + (day.hol ? ' H' : '') + '</td>';
+      body += '<tr class="' + (day.sun || day.hol ? 'off' : '') + (d <= S.lockTo ? ' locked' : '') + '"><td class="date">' + (d < 10 ? '&nbsp;' : '') + d + ' ' + DOW[day.dow] + (day.hol ? ' H' : '') + coverBadge(c, cal, d) + '</td>';
       ['D', 'N'].forEach(function (sh) {
         ['sr', 'jr'].forEach(function (role) {
-          var need = role === 'sr' ? (sh === 'D' ? S.opts.srDay : S.opts.srNight) : (sh === 'D' ? S.opts.jrDay : (rd.N.sr.length < S.opts.srNight ? Math.max(S.opts.jrNight, S.opts.jrNoSr) : S.opts.jrNight));
+          var cv = Solver.coverOf(c, cal, d, sh);
+          var need = role === 'sr' ? cv.sr : (sh === 'D' ? cv.jr : (rd.N.sr.length < cv.sr ? Math.max(cv.jr, S.opts.jrNoSr) : cv.jr));
           var ids = rd[sh][role], h = '<div class="cellbox">';
           ids.forEach(function (id) { h += '<button type="button" class="chip ' + roleOf(id) + (pin[id + '|' + d + '|' + sh] ? ' pin' : '') + (bad[id + '|' + d] ? ' bad' : '') + '" data-chip="' + d + '|' + sh + '|' + role + '|' + id + '"' + (d <= S.lockTo ? ' disabled title="Locked"' : ' title="Change this duty"') + '>' + esc(nameOf(id)) + (rd.D.sr.concat(rd.D.jr).indexOf(id) >= 0 && rd.N.sr.concat(rd.N.jr).indexOf(id) >= 0 ? ' <small>24h</small>' : '') + '</button>'; });
-          if (role === 'jr' && rd[sh].sr.length < (sh === 'D' ? S.opts.srDay : S.opts.srNight) && S.opts.rsNoSr > 0 && S.docs.some(function (x) { return x.role === 'rs'; })) {
+          var needRs = Math.max(cv.rs, rd[sh].sr.length < cv.sr ? S.opts.rsNoSr : 0);
+          if (role === 'jr' && needRs > 0 && S.docs.some(function (x) { return x.role === 'rs'; })) {
             var haveRs = ids.filter(function (id) { return roleOf(id) === 'rs'; }).length;
-            if (haveRs < S.opts.rsNoSr) h += '<span class="gap">Need senior resident</span>';
+            if (haveRs < needRs) h += '<span class="gap">Need senior resident</span>';
           }
           for (var k = ids.length; k < need; k++) h += '<span class="gap">Need ' + (role === 'sr' ? 'senior' : 'junior') + '</span>';
           var opts = S.docs.filter(function (x) { return (role === 'sr' ? x.role === 'sr' : x.role !== 'sr') && (!onToday[x.id] || (x.can24 && onToday[x.id] === 1 && rd[sh].sr.indexOf(x.id) < 0 && rd[sh].jr.indexOf(x.id) < 0)); }).map(function (x) {
@@ -1255,11 +1319,11 @@ textarea#copybox { width: 100%; height: 120px; font-family: var(--mono); font-si
     setTimeout(function () {
       var c = cfg(), cal = Solver.calendar(c.year, c.month, c.holidays);
       if (S.lockTo > 0 && S.roster) {   // days already done stay; only the rest of the month is planned again
-        var r = Solver.replan(c, S.roster, S.lockTo, 250);
+        var r = Solver.replan(withCarry(c), S.roster, S.lockTo, 250);
         panel = { type: 'prop', kind: 'replan', title: 'Re-plan days ' + Math.min(cal.n, S.lockTo + 1) + '–' + cal.n, roster: r.roster, changes: r.changes, left: [],
           before: Solver.evaluate(c, cal, S.roster).issues.length, after: r.ev.issues.length };
       } else {
-        var g = Solver.generate(c, 400);
+        var g = Solver.generate(withCarry(c), 400);
         S.roster = g.roster; S.log = []; panel = null; save();
       }
       b.disabled = false; render();
@@ -1444,7 +1508,7 @@ textarea#copybox { width: 100%; height: 120px; font-family: var(--mono); font-si
     } else if (t.dataset.opt) {
       S.opts[t.dataset.opt] = Math.max(0, parseInt(t.value, 10) || 0); if (t.dataset.opt === 'maxSrNights') S.roster = null; save(); render();
     } else if (t.id === 'month') {
-      if (t.value) { S.ym = t.value; S.roster = null; S.lockTo = 0; S.log = []; panel = null; save(); render(); }
+      if (t.value) { openMonth(t.value); save(); buildSetup(); render(); }
     } else if (t.id === 'holidays') {
       S.holidays = parseHolidays(t.value); t.value = S.holidays.join(', '); S.roster = null; save(); render();
     }
@@ -1531,6 +1595,84 @@ textarea#copybox { width: 100%; height: 120px; font-family: var(--mono); font-si
     if (window.claude && window.claude.use) window.claude.use('downloads').then(function (d) { dl = d; if (d) { $('#xlsx').hidden = false; $('#pdf').hidden = false; $('#bkData').hidden = false; } }, function () {});
     else { dl = { save: localSave }; $('#xlsx').hidden = false; $('#pdf').hidden = false; $('#bkData').hidden = false; }
   } catch (e) {}
+
+  /* ---- cover on particular days ---- */
+  function coverBadge(c, cal, d) {
+    var parts = [], any = false;
+    ['D', 'N'].forEach(function (sh) {
+      var v = Solver.coverOf(c, cal, d, sh); if (v.special) any = true;
+      parts.push((sh === 'D' ? 'Day' : 'Night') + ': ' + v.sr + ' senior' + (v.sr === 1 ? '' : 's') + ', ' + v.jr + ' junior' + (v.jr === 1 ? '' : 's') + (v.rs ? ' (' + v.rs + ' senior resident' + (v.rs === 1 ? '' : 's') + ')' : ''));
+    });
+    return any ? ' <span class="pill warn" title="' + parts.join('. ') + '">cover</span>' : '';
+  }
+  function cvText(r) {
+    var days = r.from === r.to ? 'day ' + r.from : 'days ' + r.from + '–' + r.to;
+    var dw = r.dow !== '' && r.dow != null ? ', only ' + DOW[+r.dow] + 's' : '';
+    var sh = r.shift === 'both' ? 'day and night' : r.shift === 'D' ? 'day shift' : 'night shift';
+    var w = [];
+    if (r.sr != null && r.sr !== '') w.push(r.sr + ' senior' + (+r.sr === 1 ? '' : 's'));
+    if (r.jr != null && r.jr !== '') w.push(r.jr + ' junior' + (+r.jr === 1 ? '' : 's'));
+    if (r.rs != null && r.rs !== '') w.push(r.rs + ' senior resident' + (+r.rs === 1 ? '' : 's') + ' among them');
+    return days + dw + ' · ' + sh + ' · ' + (w.join(', ') || 'usual') + (r.note ? ' · ' + r.note : '');
+  }
+  function renderCover() {
+    $('#cvList').innerHTML = S.cover.length ? S.cover.map(function (r, i) { return '<div class="req"><span>' + esc(cvText(r)) + '</span><button type="button" data-delcv="' + i + '" aria-label="Remove">×</button></div>'; }).join('') : '<span class="hint">No special cover. Every day uses the usual numbers.</span>';
+  }
+  $('#cvPreset').addEventListener('click', function () { $('#cvSr').value = 0; $('#cvJr').value = S.opts.jrNoSr || 3; $('#cvRs').value = S.opts.rsNoSr || 1; $('#cvNote').value = 'Seniors away'; });
+  $('#cvForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var n = Solver.calendar(cfg().year, cfg().month, S.holidays).n, num = function (id) { var v = $(id).value; return v === '' ? '' : Math.max(0, parseInt(v, 10) || 0); };
+    var from = Math.max(1, Math.min(n, parseInt($('#cvFrom').value, 10) || 1)), to = Math.max(from, Math.min(n, parseInt($('#cvTo').value, 10) || from));
+    var r = { from: from, to: to, dow: $('#cvDow').value, shift: $('#cvShift').value, sr: num('#cvSr'), jr: num('#cvJr'), rs: num('#cvRs'), note: $('#cvNote').value.trim().slice(0, 80) };
+    if (r.sr === '' && r.jr === '' && r.rs === '') return;
+    S.cover.push(r); S.sample = false; save(); render();
+  });
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest('[data-delcv]'); if (!t) return;
+    S.cover.splice(+t.dataset.delcv, 1); save(); render();
+  });
+
+  /* ---- months: the month on screen is kept apart; every other month is saved and can be opened again ---- */
+  var pendingDel = '';
+  function hasWork() { return !!(S.roster || S.requests.length || S.cover.length || S.log.length); }
+  function stashMonth() {
+    if (!hasWork()) return;
+    S.hist[S.ym] = { roster: S.roster, requests: S.requests, cover: S.cover, holidays: S.holidays, lockTo: S.lockTo, log: S.log,
+      docs: JSON.parse(JSON.stringify(S.docs)), opts: JSON.parse(JSON.stringify(S.opts)) };
+  }
+  function openMonth(ym) {
+    if (ym === S.ym) return;
+    stashMonth();
+    var h = S.hist[ym]; S.ym = ym; panel = null;
+    if (h) {
+      S.roster = h.roster; S.requests = h.requests || []; S.cover = h.cover || []; S.holidays = h.holidays || []; S.lockTo = h.lockTo | 0; S.log = h.log || [];
+      (h.docs || []).forEach(function (x) { if (!S.docs.some(function (y) { return y.id === x.id; })) S.docs.push(x); });   // a doctor removed since then comes back so the old roster still reads properly
+      delete S.hist[ym];
+    } else { S.roster = null; S.requests = []; S.cover = []; S.holidays = []; S.lockTo = 0; S.log = []; }
+  }
+  function carryList() {
+    var p = S.ym.split('-'), y = +p[0], m = +p[1] - 1, out = [];
+    for (var k = 1; k <= 3; k++) {
+      var d0 = new Date(y, m - k, 1), key = d0.getFullYear() + '-' + String(d0.getMonth() + 1).padStart(2, '0'), h = S.hist[key];
+      if (h && h.roster) out.push({ key: key, cfg: { year: d0.getFullYear(), month: d0.getMonth(), holidays: h.holidays || [], docs: h.docs || S.docs, requests: h.requests || [], opts: h.opts || S.opts, cover: h.cover || [] }, roster: h.roster });
+    }
+    return out;
+  }
+  function withCarry(c) { var l = carryList(); if (l.length) c.carry = Solver.carryOf(l); return c; }
+  function renderHist() {
+    var keys = Object.keys(S.hist).sort().reverse(), l = carryList();
+    $('#histHint').textContent = (l.length ? 'Fairness: earlier months (' + l.map(function (x) { var q = x.key.split('-'); return MONTHS[+q[1] - 1].slice(0, 3) + ' ' + q[0]; }).join(', ') + ') nudge this month very gently: someone who did extra nights or Sundays gets slightly fewer. ' : 'No earlier months saved yet, so there is nothing to carry over. ') + 'Changing the month saves the one you were working on.';
+    $('#hist').innerHTML = keys.length ? keys.map(function (k) {
+      var q = k.split('-'), h = S.hist[k];
+      return '<div class="req"><span><b>' + MONTHS[+q[1] - 1] + ' ' + q[0] + '</b> · ' + (h.roster ? 'roster made' : 'no roster yet') + ' · ' + (h.requests || []).length + ' request' + ((h.requests || []).length === 1 ? '' : 's') + '</span><button type="button" class="btn ghost" data-openm="' + k + '" style="padding:4px 10px">Open</button><button type="button" data-delm="' + k + '" aria-label="Delete saved month">' + (pendingDel === k ? 'Sure? Delete' : '×') + '</button></div>';
+    }).join('') : '<span class="hint">Nothing saved yet.</span>';
+  }
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest('[data-openm],[data-delm]'); if (!t) return;
+    if (t.dataset.openm) { openMonth(t.dataset.openm); save(); buildSetup(); render(); window.scrollTo(0, 0); }
+    else if (pendingDel === t.dataset.delm) { delete S.hist[t.dataset.delm]; pendingDel = ''; save(); render(); }
+    else { pendingDel = t.dataset.delm; renderHist(); }
+  });
 
   /* Hooks used by the online version (sign-in, shared database, incoming requests). Harmless when offline. */
   window.ICU = {
